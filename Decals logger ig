@@ -1,13 +1,160 @@
--- Nyx: decal texture -> asset id resolver
--- Click a Decal / Texture / ImageLabel in workspace (or anywhere) to scan.
+-- Nyx: Decal Asset Resolver GUI
+-- Executor / LocalScript. Handles auto-fill by clicking a decal, manual input, scan, copy.
 
-local InsertService = game:GetService("InsertService")
 local Players = game:GetService("Players")
+local InsertService = game:GetService("InsertService")
 local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 local lp = Players.LocalPlayer
 
-local SCAN_RANGE = 500  -- how far to scan on each side of the texture id
+local SCAN_RANGE = 500
 
+-- ========== GUI ==========
+local old = lp:WaitForChild("PlayerGui"):FindFirstChild("NyxDecalResolver")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "NyxDecalResolver"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = lp:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.Size = UDim2.fromOffset(360, 460)
+main.Position = UDim2.new(0.5, -180, 0.5, -230)
+main.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = main
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(70, 70, 90)
+stroke.Thickness = 1
+stroke.Parent = main
+
+-- title bar
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 36)
+title.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
+title.BorderSizePixel = 0
+title.Text = "  nyx // decal resolver"
+title.TextColor3 = Color3.fromRGB(220, 220, 235)
+title.Font = Enum.Font.Code
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = main
+local tcorner = Instance.new("UICorner")
+tcorner.CornerRadius = UDim.new(0, 10)
+tcorner.Parent = title
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(28, 28)
+close.Position = UDim2.new(1, -34, 0, 4)
+close.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+close.BorderSizePixel = 0
+close.Text = "x"
+close.TextColor3 = Color3.fromRGB(220, 220, 235)
+close.Font = Enum.Font.Code
+close.TextSize = 14
+close.Parent = title
+local ccorner = Instance.new("UICorner")
+ccorner.CornerRadius = UDim.new(0, 6)
+ccorner.Parent = close
+close.MouseButton1Click:Connect(function() gui:Destroy() end)
+
+-- input row
+local input = Instance.new("TextBox")
+input.Size = UDim2.new(1, -20, 0, 32)
+input.Position = UDim2.new(0, 10, 0, 46)
+input.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+input.BorderSizePixel = 0
+input.Text = ""
+input.PlaceholderText = "texture id (e.g. 9784186034)"
+input.TextColor3 = Color3.fromRGB(220, 220, 235)
+input.PlaceholderColor3 = Color3.fromRGB(120, 120, 140)
+input.Font = Enum.Font.Code
+input.TextSize = 13
+input.TextXAlignment = Enum.TextXAlignment.Left
+input.ClearTextOnFocus = false
+input.Parent = main
+local icorner = Instance.new("UICorner")
+icorner.CornerRadius = UDim.new(0, 6)
+icorner.Parent = input
+local ipad = Instance.new("UIPadding")
+ipad.PaddingLeft = UDim.new(0, 8)
+ipad.Parent = input
+
+-- buttons row
+local scan_btn = Instance.new("TextButton")
+scan_btn.Size = UDim2.new(0.5, -15, 0, 30)
+scan_btn.Position = UDim2.new(0, 10, 0, 86)
+scan_btn.BackgroundColor3 = Color3.fromRGB(60, 90, 140)
+scan_btn.BorderSizePixel = 0
+scan_btn.Text = "scan"
+scan_btn.TextColor3 = Color3.fromRGB(240, 240, 255)
+scan_btn.Font = Enum.Font.Code
+scan_btn.TextSize = 13
+scan_btn.Parent = main
+local sbc = Instance.new("UICorner")
+sbc.CornerRadius = UDim.new(0, 6)
+sbc.Parent = scan_btn
+
+local pick_btn = Instance.new("TextButton")
+pick_btn.Size = UDim2.new(0.5, -15, 0, 30)
+pick_btn.Position = UDim2.new(0.5, 5, 0, 86)
+pick_btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+pick_btn.BorderSizePixel = 0
+pick_btn.Text = "pick from scene"
+pick_btn.TextColor3 = Color3.fromRGB(220, 220, 235)
+pick_btn.Font = Enum.Font.Code
+pick_btn.TextSize = 13
+pick_btn.Parent = main
+local pbc = Instance.new("UICorner")
+pbc.CornerRadius = UDim.new(0, 6)
+pbc.Parent = pick_btn
+
+-- status
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -20, 0, 22)
+status.Position = UDim2.new(0, 10, 0, 122)
+status.BackgroundTransparency = 1
+status.Text = "ready."
+status.TextColor3 = Color3.fromRGB(140, 160, 180)
+status.Font = Enum.Font.Code
+status.TextSize = 12
+status.TextXAlignment = Enum.TextXAlignment.Left
+status.Parent = main
+
+-- results list
+local results_frame = Instance.new("ScrollingFrame")
+results_frame.Size = UDim2.new(1, -20, 1, -158)
+results_frame.Position = UDim2.new(0, 10, 0, 148)
+results_frame.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+results_frame.BorderSizePixel = 0
+results_frame.ScrollBarThickness = 6
+results_frame.CanvasSize = UDim2.new()
+results_frame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+results_frame.Parent = main
+local rfc = Instance.new("UICorner")
+rfc.CornerRadius = UDim.new(0, 6)
+rfc.Parent = results_frame
+local rfp = Instance.new("UIPadding")
+rfp.PaddingTop = UDim.new(0, 4)
+rfp.PaddingBottom = UDim.new(0, 4)
+rfp.Parent = results_frame
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 4)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = results_frame
+
+-- ========== helpers ==========
 local function get_texture(inst)
     if inst:IsA("Decal") or inst:IsA("Texture") then
         return inst.Texture
@@ -23,77 +170,168 @@ local function parse_id(str)
 end
 
 local function contains_texture(inst, tex_id)
-    for _, d in ipairs(inst:GetDescendants()) do
-        local t = get_texture(d)
-        if t and parse_id(t) == tex_id then
-            return true, d
-        end
-    end
-    -- also check the root itself
     local t = get_texture(inst)
     if t and parse_id(t) == tex_id then
         return true, inst
     end
+    for _, d in ipairs(inst:GetDescendants()) do
+        local dt = get_texture(d)
+        if dt and parse_id(dt) == tex_id then
+            return true, d
+        end
+    end
     return false, nil
 end
 
+local function set_status(txt, color)
+    status.Text = txt
+    status.TextColor3 = color or Color3.fromRGB(140, 160, 180)
+end
+
+local function clear_results()
+    for _, c in ipairs(results_frame:GetChildren()) do
+        if c:IsA("TextButton") or c:IsA("TextLabel") then
+            c:Destroy()
+        end
+    end
+end
+
+local function add_result(asset_id, offset, class)
+    local row = Instance.new("TextButton")
+    row.Size = UDim2.new(1, -8, 0, 30)
+    row.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
+    row.BorderSizePixel = 0
+    row.Text = ("  %d   [%+d]   %s"):format(asset_id, offset, class)
+    row.TextColor3 = Color3.fromRGB(220, 220, 235)
+    row.Font = Enum.Font.Code
+    row.TextSize = 12
+    row.TextXAlignment = Enum.TextXAlignment.Left
+    row.Parent = results_frame
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 5)
+    c.Parent = row
+    row.MouseEnter:Connect(function()
+        TweenService:Create(row, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(50, 50, 64)}):Play()
+    end)
+    row.MouseLeave:Connect(function()
+        TweenService:Create(row, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(32, 32, 40)}):Play()
+    end)
+    row.MouseButton1Click:Connect(function()
+        if setclipboard then
+            setclipboard(tostring(asset_id))
+            set_status(("copied %d to clipboard"):format(asset_id), Color3.fromRGB(120, 200, 140))
+        else
+            set_status("no setclipboard in this executor", Color3.fromRGB(200, 120, 120))
+        end
+    end)
+end
+
+-- ========== scan ==========
+local scanning = false
+
 local function scan_for_decal(tex_id)
-    print(("[nyx] scanning ±%d around texture id %d ..."):format(SCAN_RANGE, tex_id))
+    if scanning then return end
+    scanning = true
+    clear_results()
+    set_status(("scanning ±%d around %d ..."):format(SCAN_RANGE, tex_id), Color3.fromRGB(180, 180, 200))
+    scan_btn.Text = "scanning"
+
     local found = {}
+    local requests = 0
+    local failed = 0
+
     for offset = -SCAN_RANGE, SCAN_RANGE do
         if offset == 0 then continue end
         local id = tex_id + offset
         local ok, model = pcall(function()
             return InsertService:LoadAsset(id)
         end)
+        requests += 1
         if ok and model then
             local hit, obj = contains_texture(model, tex_id)
             if hit then
                 local cls = obj.ClassName
-                print(("[nyx] MATCH asset id=%d  (offset %+d)  class=%s"):format(id, offset, cls))
                 table.insert(found, {id = id, offset = offset, class = cls})
+                add_result(id, offset, cls)
+                set_status(("found %d so far..."):format(#found), Color3.fromRGB(120, 200, 140))
             end
             model:Destroy()
+        else
+            failed += 1
         end
-        -- small yield so we don't hard-lock the client
-        if offset % 50 == 0 then
+        if requests % 40 == 0 then
             task.wait()
         end
     end
+
     if #found == 0 then
-        print("[nyx] no match found in range. try widening SCAN_RANGE.")
+        if failed >= requests then
+            set_status("all loads failed — InsertService likely blocked", Color3.fromRGB(200, 120, 120))
+        else
+            set_status("no match in range. widen scan.", Color3.fromRGB(200, 160, 100))
+        end
     else
-        print(("[nyx] done. %d candidate(s):"):format(#found))
-        for _, f in ipairs(found) do
-            print(("  id=%d  offset=%+d  class=%s"):format(f.id, f.offset, f.class))
-        end
+        set_status(("done. %d candidate(s). click to copy."):format(#found), Color3.fromRGB(120, 200, 140))
     end
+    scan_btn.Text = "scan"
+    scanning = false
 end
 
--- click detection: use the player's mouse target
-local function on_input(input, gp)
-    if input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
-    local mouse = lp:GetMouse()
-    local target = mouse.Target
-    if not target then return end
+scan_btn.MouseButton1Click:Connect(function()
+    local id = parse_id(input.Text)
+    if not id then
+        set_status("enter a numeric texture id", Color3.fromRGB(200, 120, 120))
+        return
+    end
+    task.spawn(scan_for_decal, id)
+end)
 
-    -- walk up a few levels to find something with a texture
-    local node = target
-    for _ = 1, 5 do
-        if not node then break end
-        local tex = get_texture(node)
-        if tex then
-            local tex_id = parse_id(tex)
-            if tex_id then
-                print(("[nyx] clicked %s  texture=%s  id=%d"):format(node:GetFullName(), tex, tex_id))
-                task.spawn(scan_for_decal, tex_id)
-                return
+-- ========== pick from scene ==========
+local picking = false
+local pick_conn
+
+local function stop_picking()
+    picking = false
+    if pick_conn then pick_conn:Disconnect() pick_conn = nil end
+    pick_btn.Text = "pick from scene"
+    pick_btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+end
+
+pick_btn.MouseButton1Click:Connect(function()
+    if picking then
+        stop_picking()
+        set_status("pick cancelled.")
+        return
+    end
+    picking = true
+    pick_btn.Text = "click a decal..."
+    pick_btn.BackgroundColor3 = Color3.fromRGB(90, 60, 60)
+    set_status("click on a decal / texture / imagelabel in the scene", Color3.fromRGB(180, 180, 200))
+
+    pick_conn = UIS.InputBegan:Connect(function(input_obj, gp)
+        if gp then return end
+        if input_obj.UserInputType ~= Enum.UserInputType.MouseButton1 and input_obj.UserInputType ~= Enum.UserInputType.Touch then return end
+        local mouse = lp:GetMouse()
+        local target = mouse.Target
+        if not target then return end
+
+        local node = target
+        for _ = 1, 6 do
+            if not node then break end
+            local tex = get_texture(node)
+            if tex then
+                local id = parse_id(tex)
+                if id then
+                    input.Text = tostring(id)
+                    set_status(("picked %s  →  %d"):format(node.ClassName, id), Color3.fromRGB(120, 200, 140))
+                    stop_picking()
+                    return
+                end
             end
+            node = node.Parent
         end
-        node = node.Parent
-    end
-    warn("[nyx] no texture found on clicked object or its parents.")
-end
+        set_status("no texture on that object. try again.", Color3.fromRGB(200, 160, 100))
+    end)
+end)
 
-UIS.InputBegan:Connect(on_input)
-print("[nyx] ready. click a decal/texture/image label to resolve its asset id.")
+set_status("ready. paste id or pick from scene.")
