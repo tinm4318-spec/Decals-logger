@@ -1,186 +1,154 @@
--- Nyx: Decal Asset Resolver GUI
--- Executor / LocalScript. Handles auto-fill by clicking a decal, manual input, scan, copy.
+-- Nyx: Decal Asset Finder GUI v3
+-- Keyword search via Roblox catalog + range filter by id.
 
 local Players = game:GetService("Players")
 local InsertService = game:GetService("InsertService")
-local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local lp = Players.LocalPlayer
 
-local SCAN_RANGE = 500
+local DEFAULT_RANGE = 20000   -- id distance window around reference id
 
 -- ========== GUI ==========
-local old = lp:WaitForChild("PlayerGui"):FindFirstChild("NyxDecalResolver")
+local old = lp:WaitForChild("PlayerGui"):FindFirstChild("NyxDecalFinder")
 if old then old:Destroy() end
 
 local gui = Instance.new("ScreenGui")
-gui.Name = "NyxDecalResolver"
+gui.Name = "NyxDecalFinder"
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = lp:WaitForChild("PlayerGui")
 
 local main = Instance.new("Frame")
-main.Name = "Main"
-main.Size = UDim2.fromOffset(360, 460)
-main.Position = UDim2.new(0.5, -180, 0.5, -230)
+main.Size = UDim2.fromOffset(400, 540)
+main.Position = UDim2.new(0.5, -200, 0.5, -270)
 main.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
 main.BorderSizePixel = 0
 main.Active = true
 main.Draggable = true
 main.Parent = gui
-
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 10)
-corner.Parent = main
-
-local stroke = Instance.new("UIStroke")
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+local stroke = Instance.new("UIStroke", main)
 stroke.Color = Color3.fromRGB(70, 70, 90)
 stroke.Thickness = 1
-stroke.Parent = main
 
--- title bar
-local title = Instance.new("TextLabel")
+local title = Instance.new("TextLabel", main)
 title.Size = UDim2.new(1, 0, 0, 36)
 title.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
 title.BorderSizePixel = 0
-title.Text = "  nyx // decal resolver"
+title.Text = "  nyx // decal finder v3"
 title.TextColor3 = Color3.fromRGB(220, 220, 235)
 title.Font = Enum.Font.Code
 title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = main
-local tcorner = Instance.new("UICorner")
-tcorner.CornerRadius = UDim.new(0, 10)
-tcorner.Parent = title
+Instance.new("UICorner", title).CornerRadius = UDim.new(0, 10)
 
-local close = Instance.new("TextButton")
+local close = Instance.new("TextButton", title)
 close.Size = UDim2.fromOffset(28, 28)
 close.Position = UDim2.new(1, -34, 0, 4)
 close.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
-close.BorderSizePixel = 0
 close.Text = "x"
 close.TextColor3 = Color3.fromRGB(220, 220, 235)
 close.Font = Enum.Font.Code
 close.TextSize = 14
-close.Parent = title
-local ccorner = Instance.new("UICorner")
-ccorner.CornerRadius = UDim.new(0, 6)
-ccorner.Parent = close
+Instance.new("UICorner", close).CornerRadius = UDim.new(0, 6)
 close.MouseButton1Click:Connect(function() gui:Destroy() end)
 
--- input row
-local input = Instance.new("TextBox")
-input.Size = UDim2.new(1, -20, 0, 32)
-input.Position = UDim2.new(0, 10, 0, 46)
-input.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
-input.BorderSizePixel = 0
-input.Text = ""
-input.PlaceholderText = "texture id (e.g. 9784186034)"
-input.TextColor3 = Color3.fromRGB(220, 220, 235)
-input.PlaceholderColor3 = Color3.fromRGB(120, 120, 140)
-input.Font = Enum.Font.Code
-input.TextSize = 13
-input.TextXAlignment = Enum.TextXAlignment.Left
-input.ClearTextOnFocus = false
-input.Parent = main
-local icorner = Instance.new("UICorner")
-icorner.CornerRadius = UDim.new(0, 6)
-icorner.Parent = input
-local ipad = Instance.new("UIPadding")
-ipad.PaddingLeft = UDim.new(0, 8)
-ipad.Parent = input
+-- keyword input
+local kw = Instance.new("TextBox", main)
+kw.Size = UDim2.new(1, -20, 0, 32)
+kw.Position = UDim2.new(0, 10, 0, 46)
+kw.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+kw.BorderSizePixel = 0
+kw.Text = ""
+kw.PlaceholderText = "keyword (e.g. garrett, meme, face)"
+kw.TextColor3 = Color3.fromRGB(220, 220, 235)
+kw.PlaceholderColor3 = Color3.fromRGB(120, 120, 140)
+kw.Font = Enum.Font.Code
+kw.TextSize = 13
+kw.TextXAlignment = Enum.TextXAlignment.Left
+Instance.new("UICorner", kw).CornerRadius = UDim.new(0, 6)
+Instance.new("UIPadding", kw).PaddingLeft = UDim.new(0, 8)
 
--- buttons row
-local scan_btn = Instance.new("TextButton")
-scan_btn.Size = UDim2.new(0.5, -15, 0, 30)
-scan_btn.Position = UDim2.new(0, 10, 0, 86)
-scan_btn.BackgroundColor3 = Color3.fromRGB(60, 90, 140)
-scan_btn.BorderSizePixel = 0
-scan_btn.Text = "scan"
-scan_btn.TextColor3 = Color3.fromRGB(240, 240, 255)
-scan_btn.Font = Enum.Font.Code
-scan_btn.TextSize = 13
-scan_btn.Parent = main
-local sbc = Instance.new("UICorner")
-sbc.CornerRadius = UDim.new(0, 6)
-sbc.Parent = scan_btn
+-- reference id + range
+local ref = Instance.new("TextBox", main)
+ref.Size = UDim2.new(0.55, -15, 0, 30)
+ref.Position = UDim2.new(0, 10, 0, 84)
+ref.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+ref.BorderSizePixel = 0
+ref.Text = ""
+ref.PlaceholderText = "ref id (optional)"
+ref.TextColor3 = Color3.fromRGB(220, 220, 235)
+ref.PlaceholderColor3 = Color3.fromRGB(120, 120, 140)
+ref.Font = Enum.Font.Code
+ref.TextSize = 12
+ref.TextXAlignment = Enum.TextXAlignment.Left
+Instance.new("UICorner", ref).CornerRadius = UDim.new(0, 6)
+Instance.new("UIPadding", ref).PaddingLeft = UDim.new(0, 8)
 
-local pick_btn = Instance.new("TextButton")
-pick_btn.Size = UDim2.new(0.5, -15, 0, 30)
-pick_btn.Position = UDim2.new(0.5, 5, 0, 86)
-pick_btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
-pick_btn.BorderSizePixel = 0
-pick_btn.Text = "pick from scene"
-pick_btn.TextColor3 = Color3.fromRGB(220, 220, 235)
-pick_btn.Font = Enum.Font.Code
-pick_btn.TextSize = 13
-pick_btn.Parent = main
-local pbc = Instance.new("UICorner")
-pbc.CornerRadius = UDim.new(0, 6)
-pbc.Parent = pick_btn
+local range = Instance.new("TextBox", main)
+range.Size = UDim2.new(0.45, -5, 0, 30)
+range.Position = UDim2.new(0.55, 5, 0, 84)
+range.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+range.BorderSizePixel = 0
+range.Text = tostring(DEFAULT_RANGE)
+range.PlaceholderText = "range ±"
+range.TextColor3 = Color3.fromRGB(220, 220, 235)
+range.PlaceholderColor3 = Color3.fromRGB(120, 120, 140)
+range.Font = Enum.Font.Code
+range.TextSize = 12
+range.TextXAlignment = Enum.TextXAlignment.Left
+Instance.new("UICorner", range).CornerRadius = UDim.new(0, 6)
+Instance.new("UIPadding", range).PaddingLeft = UDim.new(0, 8)
 
--- status
-local status = Instance.new("TextLabel")
+-- buttons
+local search_btn = Instance.new("TextButton", main)
+search_btn.Size = UDim2.new(1, -20, 0, 30)
+search_btn.Position = UDim2.new(0, 10, 0, 122)
+search_btn.BackgroundColor3 = Color3.fromRGB(60, 90, 140)
+search_btn.Text = "search catalog"
+search_btn.TextColor3 = Color3.fromRGB(240, 240, 255)
+search_btn.Font = Enum.Font.Code
+search_btn.TextSize = 13
+Instance.new("UICorner", search_btn).CornerRadius = UDim.new(0, 6)
+
+local status = Instance.new("TextLabel", main)
 status.Size = UDim2.new(1, -20, 0, 22)
-status.Position = UDim2.new(0, 10, 0, 122)
+status.Position = UDim2.new(0, 10, 0, 158)
 status.BackgroundTransparency = 1
 status.Text = "ready."
 status.TextColor3 = Color3.fromRGB(140, 160, 180)
 status.Font = Enum.Font.Code
 status.TextSize = 12
 status.TextXAlignment = Enum.TextXAlignment.Left
-status.Parent = main
 
--- results list
-local results_frame = Instance.new("ScrollingFrame")
-results_frame.Size = UDim2.new(1, -20, 1, -158)
-results_frame.Position = UDim2.new(0, 10, 0, 148)
+local results_frame = Instance.new("ScrollingFrame", main)
+results_frame.Size = UDim2.new(1, -20, 1, -196)
+results_frame.Position = UDim2.new(0, 10, 0, 184)
 results_frame.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
 results_frame.BorderSizePixel = 0
 results_frame.ScrollBarThickness = 6
 results_frame.CanvasSize = UDim2.new()
 results_frame.AutomaticCanvasSize = Enum.AutomaticSize.Y
-results_frame.Parent = main
-local rfc = Instance.new("UICorner")
-rfc.CornerRadius = UDim.new(0, 6)
-rfc.Parent = results_frame
-local rfp = Instance.new("UIPadding")
-rfp.PaddingTop = UDim.new(0, 4)
-rfp.PaddingBottom = UDim.new(0, 4)
-rfp.Parent = results_frame
-
-local layout = Instance.new("UIListLayout")
+Instance.new("UICorner", results_frame).CornerRadius = UDim.new(0, 6)
+Instance.new("UIPadding", results_frame).PaddingTop = UDim.new(0, 4)
+Instance.new("UIPadding", results_frame).PaddingBottom = UDim.new(0, 4)
+local layout = Instance.new("UIListLayout", results_frame)
 layout.Padding = UDim.new(0, 4)
 layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Parent = results_frame
 
 -- ========== helpers ==========
-local function get_texture(inst)
-    if inst:IsA("Decal") or inst:IsA("Texture") then
-        return inst.Texture
-    elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-        return inst.Image
-    end
+local function get_http()
+    if syn and syn.request then return syn.request end
+    if http and http.request then return http.request end
+    if http_request then return http_request end
+    if request then return request end
+    if fluxus and fluxus.request then return fluxus.request end
     return nil
 end
 
 local function parse_id(str)
     if not str then return nil end
     return tonumber(string.match(str, "%d+"))
-end
-
-local function contains_texture(inst, tex_id)
-    local t = get_texture(inst)
-    if t and parse_id(t) == tex_id then
-        return true, inst
-    end
-    for _, d in ipairs(inst:GetDescendants()) do
-        local dt = get_texture(d)
-        if dt and parse_id(dt) == tex_id then
-            return true, d
-        end
-    end
-    return false, nil
 end
 
 local function set_status(txt, color)
@@ -190,26 +158,41 @@ end
 
 local function clear_results()
     for _, c in ipairs(results_frame:GetChildren()) do
-        if c:IsA("TextButton") or c:IsA("TextLabel") then
-            c:Destroy()
-        end
+        if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
     end
 end
 
-local function add_result(asset_id, offset, class)
+-- row shows asset id + name + offset, click = copy id
+local function add_result(asset_id, name, offset)
     local row = Instance.new("TextButton")
-    row.Size = UDim2.new(1, -8, 0, 30)
+    row.Size = UDim2.new(1, -8, 0, 44)
     row.BackgroundColor3 = Color3.fromRGB(32, 32, 40)
     row.BorderSizePixel = 0
-    row.Text = ("  %d   [%+d]   %s"):format(asset_id, offset, class)
-    row.TextColor3 = Color3.fromRGB(220, 220, 235)
-    row.Font = Enum.Font.Code
-    row.TextSize = 12
-    row.TextXAlignment = Enum.TextXAlignment.Left
+    row.AutoButtonColor = false
     row.Parent = results_frame
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 5)
-    c.Parent = row
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+
+    local l1 = Instance.new("TextLabel", row)
+    l1.Size = UDim2.new(1, -10, 0, 20)
+    l1.Position = UDim2.new(0, 6, 0, 2)
+    l1.BackgroundTransparency = 1
+    l1.Text = tostring(asset_id)
+    l1.TextColor3 = Color3.fromRGB(200, 220, 255)
+    l1.Font = Enum.Font.Code
+    l1.TextSize = 12
+    l1.TextXAlignment = Enum.TextXAlignment.Left
+
+    local l2 = Instance.new("TextLabel", row)
+    l2.Size = UDim2.new(1, -10, 0, 16)
+    l2.Position = UDim2.new(0, 6, 0, 22)
+    l2.BackgroundTransparency = 1
+    l2.Text = ("%s   [%s]"):format(name or "?", offset and ("%+d"):format(offset) or "?")
+    l2.TextColor3 = Color3.fromRGB(150, 160, 180)
+    l2.Font = Enum.Font.Code
+    l2.TextSize = 10
+    l2.TextXAlignment = Enum.TextXAlignment.Left
+    l2.TextTruncate = Enum.TextTruncate.AtEnd
+
     row.MouseEnter:Connect(function()
         TweenService:Create(row, TweenInfo.new(0.1), {BackgroundColor3 = Color3.fromRGB(50, 50, 64)}):Play()
     end)
@@ -219,119 +202,147 @@ local function add_result(asset_id, offset, class)
     row.MouseButton1Click:Connect(function()
         if setclipboard then
             setclipboard(tostring(asset_id))
-            set_status(("copied %d to clipboard"):format(asset_id), Color3.fromRGB(120, 200, 140))
+            set_status(("copied %d"):format(asset_id), Color3.fromRGB(120, 200, 140))
         else
             set_status("no setclipboard in this executor", Color3.fromRGB(200, 120, 120))
         end
     end)
 end
 
--- ========== scan ==========
-local scanning = false
+-- ========== catalog search ==========
+-- Roblox catalog search API for decals.
+-- https://catalog.roblox.com/v1/search/items?category=Decals&keyword=...
+-- returns { data = { {id=, itemType=, ...}, ... } }
+local function catalog_search(keyword, limit)
+    limit = limit or 30
+    local http = get_http()
+    if not http then return nil, "no http fn" end
+    local url = ("https://catalog.roblox.com/v1/search/items?category=Decals&keyword=%s&limit=%d&sortType=Relevance"):format(
+        game:GetService("HttpService"):UrlEncode(keyword), limit
+    )
+    local ok, resp = pcall(function()
+        return http({Url = url, Method = "GET"})
+    end)
+    if not ok or not resp then return nil, "request failed" end
+    local body = resp.Body or resp.body or ""
+    if body == "" then return nil, "empty body" end
+    local decode_ok, data = pcall(function()
+        return game:GetService("HttpService"):JSONDecode(body)
+    end)
+    if not decode_ok or not data then return nil, "json decode failed" end
+    return data
+end
 
-local function scan_for_decal(tex_id)
-    if scanning then return end
-    scanning = true
+-- load a decal asset and pull its texture id
+local function decal_texture_id(asset_id)
+    local ok, model = pcall(function()
+        return InsertService:LoadAsset(asset_id)
+    end)
+    if not ok or not model then return nil end
+    local tex_id = nil
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("Decal") or d:IsA("Texture") then
+            tex_id = parse_id(d.Texture)
+            break
+        end
+    end
+    model:Destroy()
+    return tex_id
+end
+
+local searching = false
+
+search_btn.MouseButton1Click:Connect(function()
+    if searching then return end
+    local keyword = kw.Text
+    if keyword == "" then
+        set_status("enter a keyword", Color3.fromRGB(200, 120, 120))
+        return
+    end
+
+    local ref_id = parse_id(ref.Text)
+    local range_val = tonumber(range.Text) or DEFAULT_RANGE
+
+    searching = true
     clear_results()
-    set_status(("scanning ±%d around %d ..."):format(SCAN_RANGE, tex_id), Color3.fromRGB(180, 180, 200))
-    scan_btn.Text = "scanning"
+    search_btn.Text = "searching..."
+    set_status(("catalog search: %s"):format(keyword), Color3.fromRGB(180, 180, 200))
 
-    local found = {}
-    local requests = 0
-    local failed = 0
-
-    for offset = -SCAN_RANGE, SCAN_RANGE do
-        if offset == 0 then continue end
-        local id = tex_id + offset
-        local ok, model = pcall(function()
-            return InsertService:LoadAsset(id)
-        end)
-        requests += 1
-        if ok and model then
-            local hit, obj = contains_texture(model, tex_id)
-            if hit then
-                local cls = obj.ClassName
-                table.insert(found, {id = id, offset = offset, class = cls})
-                add_result(id, offset, cls)
-                set_status(("found %d so far..."):format(#found), Color3.fromRGB(120, 200, 140))
+    task.spawn(function()
+        -- grab several pages of results (up to 3 pages, 30 each)
+        local all_items = {}
+        local cursor = nil
+        for page = 1, 3 do
+            local kw_encoded = game:GetService("HttpService"):UrlEncode(keyword)
+            local url = ("https://catalog.roblox.com/v1/search/items?category=Decals&keyword=%s&limit=30&sortType=Relevance"):format(kw_encoded)
+            if cursor then
+                url = url .. "&cursor=" .. cursor
             end
-            model:Destroy()
-        else
-            failed += 1
-        end
-        if requests % 40 == 0 then
-            task.wait()
-        end
-    end
-
-    if #found == 0 then
-        if failed >= requests then
-            set_status("all loads failed — InsertService likely blocked", Color3.fromRGB(200, 120, 120))
-        else
-            set_status("no match in range. widen scan.", Color3.fromRGB(200, 160, 100))
-        end
-    else
-        set_status(("done. %d candidate(s). click to copy."):format(#found), Color3.fromRGB(120, 200, 140))
-    end
-    scan_btn.Text = "scan"
-    scanning = false
-end
-
-scan_btn.MouseButton1Click:Connect(function()
-    local id = parse_id(input.Text)
-    if not id then
-        set_status("enter a numeric texture id", Color3.fromRGB(200, 120, 120))
-        return
-    end
-    task.spawn(scan_for_decal, id)
-end)
-
--- ========== pick from scene ==========
-local picking = false
-local pick_conn
-
-local function stop_picking()
-    picking = false
-    if pick_conn then pick_conn:Disconnect() pick_conn = nil end
-    pick_btn.Text = "pick from scene"
-    pick_btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
-end
-
-pick_btn.MouseButton1Click:Connect(function()
-    if picking then
-        stop_picking()
-        set_status("pick cancelled.")
-        return
-    end
-    picking = true
-    pick_btn.Text = "click a decal..."
-    pick_btn.BackgroundColor3 = Color3.fromRGB(90, 60, 60)
-    set_status("click on a decal / texture / imagelabel in the scene", Color3.fromRGB(180, 180, 200))
-
-    pick_conn = UIS.InputBegan:Connect(function(input_obj, gp)
-        if gp then return end
-        if input_obj.UserInputType ~= Enum.UserInputType.MouseButton1 and input_obj.UserInputType ~= Enum.UserInputType.Touch then return end
-        local mouse = lp:GetMouse()
-        local target = mouse.Target
-        if not target then return end
-
-        local node = target
-        for _ = 1, 6 do
-            if not node then break end
-            local tex = get_texture(node)
-            if tex then
-                local id = parse_id(tex)
-                if id then
-                    input.Text = tostring(id)
-                    set_status(("picked %s  →  %d"):format(node.ClassName, id), Color3.fromRGB(120, 200, 140))
-                    stop_picking()
-                    return
-                end
+            local http = get_http()
+            local ok, resp = pcall(function()
+                return http({Url = url, Method = "GET"})
+            end)
+            if not ok or not resp then break end
+            local body = resp.Body or resp.body or ""
+            local decode_ok, data = pcall(function()
+                return game:GetService("HttpService"):JSONDecode(body)
+            end)
+            if not decode_ok or not data then break end
+            for _, it in ipairs(data.data or {}) do
+                table.insert(all_items, it)
             end
-            node = node.Parent
+            cursor = data.nextPageCursor
+            if not cursor then break end
+            task.wait(0.3)
         end
-        set_status("no texture on that object. try again.", Color3.fromRGB(200, 160, 100))
+
+        if #all_items == 0 then
+            set_status("catalog returned nothing. keyword bad or http blocked.", Color3.fromRGB(200, 120, 120))
+            searching = false
+            search_btn.Text = "search catalog"
+            return
+        end
+
+        set_status(("got %d items, resolving..."):format(#all_items), Color3.fromRGB(180, 180, 200))
+        task.wait(0.1)
+
+        local shown = 0
+        local matched = 0
+        local sorted = all_items
+        if ref_id then
+            table.sort(sorted, function(a, b)
+                local da = math.abs((a.id or 0) - ref_id)
+                local db = math.abs((b.id or 0) - ref_id)
+                return da < db
+            end)
+        end
+
+        for _, it in ipairs(sorted) do
+            local item_id = it.id
+            if not item_id then continue end
+
+            local offset = ref_id and (item_id - ref_id) or nil
+            if ref_id and math.abs(offset) > range_val then
+                continue
+            end
+
+            -- try to resolve texture id (may fail if InsertService blocked)
+            local tex = decal_texture_id(item_id)
+            local name = it.name or "?"
+            add_result(item_id, name, offset)
+            shown += 1
+            if tex then matched += 1 end
+
+            if shown % 10 == 0 then
+                set_status(("shown %d / %d..."):format(shown, #sorted), Color3.fromRGB(180, 180, 200))
+                task.wait()
+            end
+        end
+
+        set_status(("done. %d result(s), %d resolved texture."):format(shown, matched), Color3.fromRGB(120, 200, 140))
+        searching = false
+        search_btn.Text = "search catalog"
     end)
 end)
 
-set_status("ready. paste id or pick from scene.")
+set_status("ready. type keyword and hit search.")
