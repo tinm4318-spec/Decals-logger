@@ -1,0 +1,99 @@
+-- Nyx: decal texture -> asset id resolver
+-- Click a Decal / Texture / ImageLabel in workspace (or anywhere) to scan.
+
+local InsertService = game:GetService("InsertService")
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local lp = Players.LocalPlayer
+
+local SCAN_RANGE = 500  -- how far to scan on each side of the texture id
+
+local function get_texture(inst)
+    if inst:IsA("Decal") or inst:IsA("Texture") then
+        return inst.Texture
+    elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
+        return inst.Image
+    end
+    return nil
+end
+
+local function parse_id(str)
+    if not str then return nil end
+    return tonumber(string.match(str, "%d+"))
+end
+
+local function contains_texture(inst, tex_id)
+    for _, d in ipairs(inst:GetDescendants()) do
+        local t = get_texture(d)
+        if t and parse_id(t) == tex_id then
+            return true, d
+        end
+    end
+    -- also check the root itself
+    local t = get_texture(inst)
+    if t and parse_id(t) == tex_id then
+        return true, inst
+    end
+    return false, nil
+end
+
+local function scan_for_decal(tex_id)
+    print(("[nyx] scanning ±%d around texture id %d ..."):format(SCAN_RANGE, tex_id))
+    local found = {}
+    for offset = -SCAN_RANGE, SCAN_RANGE do
+        if offset == 0 then continue end
+        local id = tex_id + offset
+        local ok, model = pcall(function()
+            return InsertService:LoadAsset(id)
+        end)
+        if ok and model then
+            local hit, obj = contains_texture(model, tex_id)
+            if hit then
+                local cls = obj.ClassName
+                print(("[nyx] MATCH asset id=%d  (offset %+d)  class=%s"):format(id, offset, cls))
+                table.insert(found, {id = id, offset = offset, class = cls})
+            end
+            model:Destroy()
+        end
+        -- small yield so we don't hard-lock the client
+        if offset % 50 == 0 then
+            task.wait()
+        end
+    end
+    if #found == 0 then
+        print("[nyx] no match found in range. try widening SCAN_RANGE.")
+    else
+        print(("[nyx] done. %d candidate(s):"):format(#found))
+        for _, f in ipairs(found) do
+            print(("  id=%d  offset=%+d  class=%s"):format(f.id, f.offset, f.class))
+        end
+    end
+end
+
+-- click detection: use the player's mouse target
+local function on_input(input, gp)
+    if input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+    local mouse = lp:GetMouse()
+    local target = mouse.Target
+    if not target then return end
+
+    -- walk up a few levels to find something with a texture
+    local node = target
+    for _ = 1, 5 do
+        if not node then break end
+        local tex = get_texture(node)
+        if tex then
+            local tex_id = parse_id(tex)
+            if tex_id then
+                print(("[nyx] clicked %s  texture=%s  id=%d"):format(node:GetFullName(), tex, tex_id))
+                task.spawn(scan_for_decal, tex_id)
+                return
+            end
+        end
+        node = node.Parent
+    end
+    warn("[nyx] no texture found on clicked object or its parents.")
+end
+
+UIS.InputBegan:Connect(on_input)
+print("[nyx] ready. click a decal/texture/image label to resolve its asset id.")
