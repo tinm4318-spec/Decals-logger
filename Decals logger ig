@@ -159,11 +159,8 @@ local function isWhisper(mdata)
     return false
 end
 
-local originalHandler = TextChatService.OnIncomingMessage
-
 TextChatService.OnIncomingMessage = function(mdata)
     if not mdata or not isWhisper(mdata) then
-        if originalHandler then return originalHandler(mdata) end
         return
     end
 
@@ -186,8 +183,6 @@ TextChatService.OnIncomingMessage = function(mdata)
 
         addLine(src, { Name = toLabel }, mdata.Text or "")
     end
-
-    if originalHandler then return originalHandler(mdata) end
 end
 
 local function hookLegacy()
