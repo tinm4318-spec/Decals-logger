@@ -15,9 +15,13 @@ local enabled = false
 local stopped = false
 
 local CONFIG = {
-    lockTolerance = 0.5,
-    allowWindow   = 1.5,
-    followSpeed   = 16,
+    lockTolerance   = 0.5,
+    allowWindow     = 1.5,
+    followSpeed     = 16,
+    dragDetectFrames = 3,     -- consecutive frames of external movement before locking back
+    dragDetectDist   = 0.8,   -- distance per frame that counts as external push
+    teleportDist     = 30,    -- one-frame jump above this is treated as teleport
+    teleportSettle   = 0.5,   -- seconds after teleport where we let it slide
 }
 
 local checkpoint         = nil
@@ -30,6 +34,8 @@ local snapshots     = {}
 local characterConn = nil
 local draggedUntil  = 0
 local trackedChar   = nil
+
+local externalPushStreak = 0   -- how many frames in a row we were moved without input
 
 local DRAG_PROTECTED = {
     Enabled       = false,
@@ -97,8 +103,9 @@ end
 
 local function dragAttach(char)
     dragClear()
-    trackedChar  = char
-    draggedUntil = 0
+    trackedChar      = char
+    draggedUntil     = 0
+    externalPushStreak = 0
     if not enabled or not char then
         checkpoint = nil
         lastPos    = nil
@@ -117,19 +124,27 @@ local function dragAttach(char)
 end
 
 -- ============================================================
--- B — Zelium-style per-frame takeover
+-- Intentional detection — replaces manual button
 -- ============================================================
--- intentional actions: skip locking + reset checkpoint so teleport/fly works
-local function isIntentional(hum, root)
-    if os.clock() < teleportAllowUntil then return true end
+local function isIntentional(hum)
+    -- player is actively providing input → let them move freely
+    if hum.MoveDirection.Magnitude > 0.05 then return true end
+    -- player is jumping
+    if hum:GetState() == Enum.HumanoidStateType.Jumping then return true end
+    -- flying / freecam attribute (GongHub sets this)
     if LocalPlayer:GetAttribute("Flying") then return true end
-    if root and root:GetAttribute("Freecam") then return true end
-    if _G.GongHub_building then return true end
-    if _G.autobuildRunning then return true end
+    -- explicit allow windows
+    if os.clock() < teleportAllowUntil then return true end
+    -- suppress flag from other scripts
     if _G.TCOAntiDrag_Suppress then return true end
+    -- A layer drag window
+    if os.clock() < draggedUntil then return true end
     return false
 end
 
+-- ============================================================
+-- B — Zelium-style per-frame takeover
+-- ============================================================
 local function step(dt)
     if not enabled or stopped then return end
     local char = LocalPlayer.Character
@@ -138,21 +153,47 @@ local function step(dt)
     if not hrp or not hum or hum.Health <= 0 then return end
 
     if not checkpoint or char ~= trackedChar then
-        checkpoint  = hrp.CFrame
-        lastPos     = hrp.Position
-        trackedChar = char
+        checkpoint         = hrp.CFrame
+        lastPos            = hrp.Position
+        trackedChar        = char
+        externalPushStreak = 0
         return
     end
 
-    -- intentional branch: let the player do whatever, reset checkpoint
-    if isIntentional(hum, hrp) then
-        checkpoint  = hrp.CFrame
-        lastPos     = hrp.Position
-        draggedUntil = 0
+    -- detect teleport: one-frame jump and the player isn't actively moving
+    local frameDelta = (hrp.Position - lastPos).Magnitude
+    if frameDelta > CONFIG.teleportDist and hum.MoveDirection.Magnitude < 0.05 then
+        -- looks like a teleport or a hard server shove. If it happens ONCE, let it settle.
+        teleportAllowUntil = os.clock() + CONFIG.teleportSettle
+        checkpoint         = hrp.CFrame
+        lastPos            = hrp.Position
+        externalPushStreak = 0
         return
     end
 
-    -- Force clear grabbed/stunned states every frame
+    -- if player is intentionally moving, follow them
+    if isIntentional(hum) then
+        checkpoint         = hrp.CFrame
+        lastPos            = hrp.Position
+        externalPushStreak = 0
+        return
+    end
+
+    -- count continuous external pushes
+    if frameDelta > CONFIG.dragDetectDist then
+        externalPushStreak = externalPushStreak + 1
+    else
+        externalPushStreak = math.max(0, externalPushStreak - 1)
+    end
+
+    -- not being pushed → just follow
+    if externalPushStreak < CONFIG.dragDetectFrames then
+        checkpoint = hrp.CFrame
+        lastPos    = hrp.Position
+        return
+    end
+
+    -- Being pushed → lock back and force-clear grab states
     if hrp.Anchored then hrp.Anchored = false end
     if hum.PlatformStand then hum.PlatformStand = false end
     if hum.Sit then hum.Sit = false end
@@ -178,8 +219,9 @@ local function step(dt)
     )
     hrp.AssemblyAngularVelocity = Vector3.zero
 
-    checkpoint = wanted
-    lastPos    = hrp.Position
+    checkpoint         = wanted
+    lastPos            = hrp.Position
+    externalPushStreak = 0
 end
 
 -- ============================================================
@@ -231,8 +273,8 @@ gui.IgnoreGuiInset = true
 gui.Parent         = PlayerGui
 
 local main = Instance.new("Frame")
-main.Size             = UDim2.new(0, 300, 0, 340)
-main.Position         = UDim2.new(0.5, -150, 0.5, -170)
+main.Size             = UDim2.new(0, 300, 0, 360)
+main.Position         = UDim2.new(0.5, -150, 0.5, -180)
 main.BackgroundColor3 = THEME.bg
 main.BorderSizePixel  = 0
 main.Active           = true
@@ -504,23 +546,17 @@ end)
 
 button("Allow Teleport (2s)", function()
     allowTeleport(2)
-    statusLbl.Text       = "teleport window 2s"
-    statusLbl.TextColor3 = THEME.accent
-    task.delay(2, function()
-        if enabled then
-            statusLbl.Text       = "active"
-            statusLbl.TextColor3 = THEME.on
-        end
-    end)
 end)
 
 label("TUNING", THEME.accent)
-slider("Lock Tolerance",   0.1, 4, CONFIG.lockTolerance, 0.1, function(v) CONFIG.lockTolerance = v end)
-slider("Allow Window (s)", 0.5, 5, CONFIG.allowWindow,   0.1, function(v) CONFIG.allowWindow   = v end)
+slider("Lock Tolerance",      0.1, 4, CONFIG.lockTolerance,   0.1, function(v) CONFIG.lockTolerance     = v end)
+slider("Allow Window (s)",    0.5, 5, CONFIG.allowWindow,     0.1, function(v) CONFIG.allowWindow       = v end)
+slider("Drag Frames",         1,   10, CONFIG.dragDetectFrames, 1, function(v) CONFIG.dragDetectFrames   = v end)
+slider("Drag Dist/Frame",     0.2, 3,  CONFIG.dragDetectDist,   0.1, function(v) CONFIG.dragDetectDist   = v end)
 
 getgenv().TCOAntiDrag = {
-    allow   = allowTeleport,
-    set     = setEnabled,
-    state   = function() return enabled end,
+    allow    = allowTeleport,
+    set      = setEnabled,
+    state    = function() return enabled end,
     suppress = function(v) _G.TCOAntiDrag_Suppress = v end,
 }
