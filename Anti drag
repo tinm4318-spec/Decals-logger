@@ -17,17 +17,14 @@ local stopped = false
 local CONFIG = {
     lockTolerance = 0.5,
     allowWindow   = 1.5,
-    reanchorSpeed = 0.5,
     followSpeed   = 16,
 }
 
--- B: per-frame takeover
 local checkpoint         = nil
 local lastPos            = nil
 local teleportAllowUntil = 0
 local heartbeatConn      = nil
 
--- A: DragDetector protection
 local connections   = {}
 local snapshots     = {}
 local characterConn = nil
@@ -122,18 +119,23 @@ end
 -- ============================================================
 -- B — Zelium-style per-frame takeover
 -- ============================================================
+-- intentional actions: skip locking + reset checkpoint so teleport/fly works
+local function isIntentional(hum, root)
+    if os.clock() < teleportAllowUntil then return true end
+    if LocalPlayer:GetAttribute("Flying") then return true end
+    if root and root:GetAttribute("Freecam") then return true end
+    if _G.GongHub_building then return true end
+    if _G.autobuildRunning then return true end
+    if _G.TCOAntiDrag_Suppress then return true end
+    return false
+end
+
 local function step(dt)
     if not enabled or stopped then return end
     local char = LocalPlayer.Character
     local hrp  = char and char:FindFirstChild("HumanoidRootPart")
     local hum  = char and char:FindFirstChildOfClass("Humanoid")
     if not hrp or not hum or hum.Health <= 0 then return end
-
-    if os.clock() < teleportAllowUntil then
-        checkpoint = hrp.CFrame
-        lastPos    = hrp.Position
-        return
-    end
 
     if not checkpoint or char ~= trackedChar then
         checkpoint  = hrp.CFrame
@@ -142,7 +144,15 @@ local function step(dt)
         return
     end
 
-    -- Force clear grabbed/stunned states every frame (Zelium key)
+    -- intentional branch: let the player do whatever, reset checkpoint
+    if isIntentional(hum, hrp) then
+        checkpoint  = hrp.CFrame
+        lastPos     = hrp.Position
+        draggedUntil = 0
+        return
+    end
+
+    -- Force clear grabbed/stunned states every frame
     if hrp.Anchored then hrp.Anchored = false end
     if hum.PlatformStand then hum.PlatformStand = false end
     if hum.Sit then hum.Sit = false end
@@ -170,10 +180,6 @@ local function step(dt)
 
     checkpoint = wanted
     lastPos    = hrp.Position
-
-    if os.clock() < draggedUntil then
-        draggedUntil = os.clock() + 0.35
-    end
 end
 
 -- ============================================================
@@ -225,8 +231,8 @@ gui.IgnoreGuiInset = true
 gui.Parent         = PlayerGui
 
 local main = Instance.new("Frame")
-main.Size             = UDim2.new(0, 300, 0, 300)
-main.Position         = UDim2.new(0.5, -150, 0.5, -150)
+main.Size             = UDim2.new(0, 300, 0, 340)
+main.Position         = UDim2.new(0.5, -150, 0.5, -170)
 main.BackgroundColor3 = THEME.bg
 main.BorderSizePixel  = 0
 main.Active           = true
@@ -381,6 +387,24 @@ local function toggle(name, cb)
     return function() return state end
 end
 
+local function button(name, cb)
+    local b = Instance.new("TextButton")
+    b.Size             = UDim2.new(1, 0, 0, 28)
+    b.BackgroundColor3 = THEME.row
+    b.BorderSizePixel  = 0
+    b.Font             = FONT
+    b.Text             = name
+    b.TextColor3       = THEME.text
+    b.TextSize         = 12
+    b.LayoutOrder      = nextOrder()
+    b.Parent           = body
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+    b.MouseEnter:Connect(function() b.BackgroundColor3 = THEME.panel end)
+    b.MouseLeave:Connect(function() b.BackgroundColor3 = THEME.row end)
+    b.MouseButton1Click:Connect(cb)
+    return b
+end
+
 local function slider(name, min, max, default, step, cb)
     local row = Instance.new("Frame")
     row.Size             = UDim2.new(1, 0, 0, 44)
@@ -478,13 +502,25 @@ toggle("Anti-Drag Enabled", function(v)
     statusLbl.TextColor3 = v and THEME.on or THEME.dim
 end)
 
+button("Allow Teleport (2s)", function()
+    allowTeleport(2)
+    statusLbl.Text       = "teleport window 2s"
+    statusLbl.TextColor3 = THEME.accent
+    task.delay(2, function()
+        if enabled then
+            statusLbl.Text       = "active"
+            statusLbl.TextColor3 = THEME.on
+        end
+    end)
+end)
+
 label("TUNING", THEME.accent)
-slider("Lock Tolerance",    0.1, 4,  CONFIG.lockTolerance, 0.1, function(v) CONFIG.lockTolerance = v end)
-slider("Allow Window (s)",  0.5, 5,  CONFIG.allowWindow,   0.1, function(v) CONFIG.allowWindow   = v end)
-slider("Reanchor Speed (s)",0.1, 2,  CONFIG.reanchorSpeed, 0.1, function(v) CONFIG.reanchorSpeed = v end)
+slider("Lock Tolerance",   0.1, 4, CONFIG.lockTolerance, 0.1, function(v) CONFIG.lockTolerance = v end)
+slider("Allow Window (s)", 0.5, 5, CONFIG.allowWindow,   0.1, function(v) CONFIG.allowWindow   = v end)
 
 getgenv().TCOAntiDrag = {
-    allow = allowTeleport,
-    set   = setEnabled,
-    state = function() return enabled end,
+    allow   = allowTeleport,
+    set     = setEnabled,
+    state   = function() return enabled end,
+    suppress = function(v) _G.TCOAntiDrag_Suppress = v end,
 }
