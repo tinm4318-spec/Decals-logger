@@ -15,17 +15,17 @@ local enabled = false
 local stopped = false
 
 local CONFIG = {
-    threshold     = 12,
+    lockTolerance = 0.5,
     allowWindow   = 1.5,
     reanchorSpeed = 0.5,
     followSpeed   = 16,
 }
 
--- B: CFrame rollback
-local checkpoint       = nil
-local lastPos          = nil
+-- B: per-frame takeover
+local checkpoint         = nil
+local lastPos            = nil
 local teleportAllowUntil = 0
-local heartbeatConn    = nil
+local heartbeatConn      = nil
 
 -- A: DragDetector protection
 local connections   = {}
@@ -100,38 +100,34 @@ end
 
 local function dragAttach(char)
     dragClear()
-    trackedChar = char
-    checkpoint  = nil
-    lastPos     = nil
+    trackedChar  = char
     draggedUntil = 0
-    if not enabled or not char then return end
-
+    if not enabled or not char then
+        checkpoint = nil
+        lastPos    = nil
+        return
+    end
     local root = char:FindFirstChild("HumanoidRootPart")
     if root then
         checkpoint = root.CFrame
         lastPos    = root.Position
+    else
+        checkpoint = nil
+        lastPos    = nil
     end
-
     for _, obj in ipairs(char:GetDescendants()) do dragProtect(obj) end
     connections[#connections + 1] = char.DescendantAdded:Connect(dragProtect)
 end
 
 -- ============================================================
--- B — CFrame rollback loop
+-- B — Zelium-style per-frame takeover
 -- ============================================================
-local function step()
+local function step(dt)
     if not enabled or stopped then return end
     local char = LocalPlayer.Character
     local hrp  = char and char:FindFirstChild("HumanoidRootPart")
     local hum  = char and char:FindFirstChildOfClass("Humanoid")
     if not hrp or not hum or hum.Health <= 0 then return end
-
-    -- A's drag window also suppresses B temporarily
-    if os.clock() < draggedUntil then
-        checkpoint = hrp.CFrame
-        lastPos    = hrp.Position
-        return
-    end
 
     if os.clock() < teleportAllowUntil then
         checkpoint = hrp.CFrame
@@ -140,26 +136,43 @@ local function step()
     end
 
     if not checkpoint or char ~= trackedChar then
-        checkpoint = hrp.CFrame
-        lastPos    = hrp.Position
+        checkpoint  = hrp.CFrame
+        lastPos     = hrp.Position
         trackedChar = char
         return
     end
 
-    local moved = (hrp.Position - lastPos).Magnitude
-    if moved > CONFIG.threshold then
-        teleportAllowUntil = os.clock() + CONFIG.reanchorSpeed
-        hrp.CFrame = checkpoint
-        hrp.AssemblyLinearVelocity  = Vector3.zero
-        hrp.AssemblyAngularVelocity = Vector3.zero
-    else
-        local input = hum.MoveDirection
-        if input.Magnitude > 0 then
-            local speed = math.max(CONFIG.followSpeed, tonumber(hum.WalkSpeed) or CONFIG.followSpeed)
-            checkpoint = checkpoint + input * speed * math.clamp(1/60, 0, 0.05)
-        end
-        checkpoint = CFrame.new(checkpoint.Position, checkpoint.Position + hrp.CFrame.LookVector)
-        lastPos    = hrp.Position
+    -- Force clear grabbed/stunned states every frame (Zelium key)
+    if hrp.Anchored then hrp.Anchored = false end
+    if hum.PlatformStand then hum.PlatformStand = false end
+    if hum.Sit then hum.Sit = false end
+    if not hum.AutoRotate then hum.AutoRotate = true end
+
+    local walk = math.max(CONFIG.followSpeed, tonumber(hum.WalkSpeed) or CONFIG.followSpeed)
+    if hum.WalkSpeed <= 0 then hum.WalkSpeed = walk end
+    if hum.UseJumpPower and hum.JumpPower <= 0 then hum.JumpPower = 50 end
+    if not hum.UseJumpPower and hum.JumpHeight <= 0 then hum.JumpHeight = 7.2 end
+
+    local input = hum.MoveDirection
+    local speed = walk
+    local wanted = checkpoint + input * speed * math.clamp(dt or 1/60, 0, 0.05)
+
+    if (hrp.Position - wanted.Position).Magnitude > CONFIG.lockTolerance then
+        hrp.CFrame = wanted
+    end
+
+    hrp.AssemblyLinearVelocity = Vector3.new(
+        input.X * speed,
+        math.min(0, hrp.AssemblyLinearVelocity.Y),
+        input.Z * speed
+    )
+    hrp.AssemblyAngularVelocity = Vector3.zero
+
+    checkpoint = wanted
+    lastPos    = hrp.Position
+
+    if os.clock() < draggedUntil then
+        draggedUntil = os.clock() + 0.35
     end
 end
 
@@ -184,7 +197,7 @@ local function setEnabled(on)
     if enabled then
         dragAttach(LocalPlayer.Character)
         characterConn = LocalPlayer.CharacterAdded:Connect(dragAttach)
-        heartbeatConn = RunService.Heartbeat:Connect(step)
+        heartbeatConn = RunService.Heartbeat:Connect(function(dt) step(dt) end)
     end
 end
 
@@ -240,7 +253,7 @@ title.Size              = UDim2.new(1, -40, 1, 0)
 title.Position          = UDim2.new(0, 10, 0, 0)
 title.BackgroundTransparency = 1
 title.Font              = FONT
-title.Text              = "TCO ANTI-DRAG +"
+title.Text              = "TCO ANTI-DRAG"
 title.TextColor3        = THEME.text
 title.TextSize          = 13
 title.TextXAlignment    = Enum.TextXAlignment.Left
@@ -466,11 +479,10 @@ toggle("Anti-Drag Enabled", function(v)
 end)
 
 label("TUNING", THEME.accent)
-slider("Threshold (studs)",  4,  40, CONFIG.threshold,     1,   function(v) CONFIG.threshold     = v end)
-slider("Allow Window (s)",   0.5, 5, CONFIG.allowWindow,   0.1, function(v) CONFIG.allowWindow   = v end)
-slider("Reanchor Speed (s)", 0.1, 2, CONFIG.reanchorSpeed, 0.1, function(v) CONFIG.reanchorSpeed = v end)
+slider("Lock Tolerance",    0.1, 4,  CONFIG.lockTolerance, 0.1, function(v) CONFIG.lockTolerance = v end)
+slider("Allow Window (s)",  0.5, 5,  CONFIG.allowWindow,   0.1, function(v) CONFIG.allowWindow   = v end)
+slider("Reanchor Speed (s)",0.1, 2,  CONFIG.reanchorSpeed, 0.1, function(v) CONFIG.reanchorSpeed = v end)
 
--- expose for other scripts
 getgenv().TCOAntiDrag = {
     allow = allowTeleport,
     set   = setEnabled,
