@@ -1,5 +1,4 @@
--- OpenViz by gong skid it and your mom gonna explode and your dick gonna shoot cum
-
+-- OpenViz -skid it and you dick shoot cum to your mom I swear 
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -311,7 +310,8 @@ local function trackTool(tool)
         handle = handle, sound = sound,
         alignPos = ap, alignRot = ao, att = att, targetAtt = targetAtt,
         targetPart = targetPart,
-        index = idxCounter, netlessAllowed = false, startTime = tick()
+        index = idxCounter, netlessAllowed = false, startTime = tick(),
+        originalMassless = handle.Massless,
     }
     task.delay(0.2, function() if tracked[tool] then tracked[tool].netlessAllowed = true end end)
 end
@@ -327,7 +327,10 @@ local function untrackAndDestroy(tool)
         if data.targetPart then data.targetPart:Destroy() end
         if data.handle then
             data.handle.Massless = false
+            data.handle.CanCollide = true
+            data.handle.Anchored = false
             data.handle.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+            data.handle.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
         end
     end)
     tracked[tool] = nil
@@ -353,11 +356,50 @@ local function stopVisualizer()
         player.Character.Humanoid.JumpPower = 50
         workspace.CurrentCamera.CameraSubject = player.Character.Humanoid
     end
-    for tool, _ in pairs(tracked) do untrackAndDestroy(tool) end
-    tracked = {}
-    for _, jjj in pairs(game.Players.LocalPlayer.Character:GetChildren()) do
-        if isBoombox(jjj) then jjj.Parent = game.Players.LocalPlayer.Backpack end
+
+    -- First: stop tracking + destroy align/attachments, reset handle physics
+    for tool, _ in pairs(tracked) do
+        untrackAndDestroy(tool)
     end
+    tracked = {}
+
+    -- last warning don't skid it 
+    local char = player.Character
+    if char then
+        for _, child in ipairs(char:GetChildren()) do
+            if isBoombox(child) then
+                pcall(function()
+                    local handle = child:FindFirstChild("Handle")
+                    if handle then
+                        handle.Massless = false
+                        handle.CanCollide = true
+                        handle.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                        handle.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                    end
+                    child.Parent = player.Backpack
+                end)
+            end
+        end
+    end
+
+    -- I don't even fucking rememeber how I did this part digga this shit getting confuse 
+    local bp = player:FindFirstChild("Backpack")
+    for _, child in ipairs(workspace:GetChildren()) do
+        if isBoombox(child) then
+            pcall(function()
+                local handle = child:FindFirstChild("Handle")
+                if handle then
+                    handle.Massless = false
+                    handle.CanCollide = true
+                    handle.Anchored = false
+                    handle.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                    handle.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+                end
+                if bp then child.Parent = bp end
+            end)
+        end
+    end
+
     if player.Character and player.Character:FindFirstChild("Humanoid") then
         if player.Character.Humanoid.RigType == Enum.HumanoidRigType.R15 then
             setToolAnim("http://www.roblox.com/asset/?id=507768375")
@@ -1013,61 +1055,62 @@ Tabs.Playlist:CreateButton{
 
 Tabs.Visualizer:CreateButton{
     Title = "Visualize Boombox", Callback = function()
-        local oldPos = nil
-
+        -- Clean up any leftover state from previous runs first
         stopVisualizer()
+
         orbiting = true
         orbitStartTime = tick()
         idxCounter = 0
         setToolAnim("rbxassetid://69")
 
-        for _, jjj in ipairs(game.Players.LocalPlayer.Character:GetChildren()) do
-            if isBoombox(jjj) then jjj.Parent = game.Players.LocalPlayer.Backpack end
-        end
+        -- Move all boomboxes from backpack to character one pass, no flip-flopping
+        local bp = player:FindFirstChild("Backpack")
+        local char = player.Character
+        if not char then return end
 
-        if type(activePreset) == "table" and (activePreset.r6Clone or activePreset.wheelClone)
-        and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-            player.Character.Humanoid.WalkSpeed = 0
-            player.Character.Humanoid.JumpPower = 0
-            clonePos = player.Character.HumanoidRootPart.Position
-                    + player.Character.HumanoidRootPart.CFrame.LookVector * -3
-            clonePos = Vector3.new(clonePos.X, clonePos.Y, clonePos.Z)
-            cloneVel = Vector3.zero
-            cloneLook = player.Character.HumanoidRootPart.CFrame.LookVector
-            activeEmote = nil
-            timeIdle = 0
-            wheelRollAngle = 0
-            cloneOnGround = false
-            workspace.CurrentCamera.CameraSubject = camPart
-        else
-            if player.Character and player.Character:FindFirstChild("Humanoid") then
-                workspace.CurrentCamera.CameraSubject = player.Character.Humanoid
-            end
-        end
-
-        if player.Backpack then
-            for _, tool in ipairs(player.Backpack:GetChildren()) do
-                if isBoombox(tool) then tool.Parent = player.Character end
-            end
-        end
-        for _, jjj in ipairs(game.Players.LocalPlayer.Character:GetChildren()) do
-            if isBoombox(jjj) then jjj.Parent = game.Players.LocalPlayer.Backpack end
-        end
-
-        for _, tool in ipairs(player:WaitForChild("Backpack"):GetChildren()) do
-            if isBoombox(tool) and tool:FindFirstChild("Handle") then
-                tool.Parent = player.Character
-                tool.Parent = player.Backpack
-                tool.Parent = player.Character
-                tool.Parent = player.Backpack
-                if player.Character:FindFirstChild("Humanoid") then
-                    tool.Parent = player.Character:FindFirstChild("Humanoid")
+        if bp then
+            for _, tool in ipairs(bp:GetChildren()) do
+                if isBoombox(tool) then
+                    tool.Parent = char
                 end
-                tool.Parent = player.Character
-                RunService.Heartbeat:Wait()
+            end
+        end
+
+        if type(activePreset) == "table" and (activePreset.r6Clone or activePreset.wheelClone) then
+            if char:FindFirstChild("Humanoid") then
+                char.Humanoid.WalkSpeed = 0
+                char.Humanoid.JumpPower = 0
+                local root = char:FindFirstChild("HumanoidRootPart")
+                if root then
+                    clonePos = root.Position + root.CFrame.LookVector * -3
+                    clonePos = Vector3.new(clonePos.X, root.Position.Y, clonePos.Z)
+                    cloneVel = Vector3.zero
+                    cloneLook = root.CFrame.LookVector
+                end
+                activeEmote = nil
+                timeIdle = 0
+                wheelRollAngle = 0
+                cloneOnGround = false
+                workspace.CurrentCamera.CameraSubject = camPart
+            end
+        else
+            if char:FindFirstChild("Humanoid") then
+                workspace.CurrentCamera.CameraSubject = char.Humanoid
+            end
+        end
+
+        -- Track boomboxes directly from character
+        for _, tool in ipairs(char:GetChildren()) do
+            if isBoombox(tool) and tool:FindFirstChild("Handle") then
                 trackTool(tool)
             end
         end
+    end
+}
+
+Tabs.Visualizer:CreateButton{
+    Title = "Stop Visualize", Callback = function()
+        stopVisualizer()
     end
 }
 
@@ -1121,6 +1164,7 @@ end)
 RunService.Heartbeat:Connect(function(dt)
     if not orbiting or not player.Character then return end
 
+    -- If no boombox tracked, stop cleanly
     local anyBoombox = false
     for tool, _ in pairs(tracked) do
         if tool.Parent and tool.Parent == player.Character then
@@ -1180,13 +1224,11 @@ RunService.Heartbeat:Connect(function(dt)
             wheelRollAngle = wheelRollAngle - (forwardSpeed * dt / math.max(0.5, currentSize))
          end
 
-        -- raycast down from clonePos, snap clone to ground when near
         cloneOnGround = false
         local verticalOffset = activePreset.wheelClone and math.max(1, currentSize) or 4
         local ray = workspace:Raycast(clonePos + Vector3.new(0,3,0), Vector3.new(0,-50,0), sharedRayParams)
         if ray then
             local targetY = ray.Position.Y + verticalOffset
-            -- land if falling and we've reached or gone below the ground plane
             if cloneVel.Y <= 0 and clonePos.Y <= targetY + 2 then
                 clonePos = Vector3.new(clonePos.X, targetY, clonePos.Z)
                 cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
@@ -1194,7 +1236,6 @@ RunService.Heartbeat:Connect(function(dt)
             end
         end
 
-        -- if falling far from ground, hard clamp to nearest ground
         if not cloneOnGround and clonePos.Y < -50 then
             local groundRay = workspace:Raycast(
                 Vector3.new(clonePos.X, 200, clonePos.Z),
@@ -1207,14 +1248,12 @@ RunService.Heartbeat:Connect(function(dt)
             end
         end
 
-        -- when on ground, hard clamp Y velocity to zero and force exact Y
         if cloneOnGround then
             cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
         end
 
         clonePos += cloneVel * dt
 
-        -- absolute safety: never let clone go above 500 or below -500
         if clonePos.Y > 500 then
             clonePos = Vector3.new(clonePos.X, 500, clonePos.Z)
             cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
