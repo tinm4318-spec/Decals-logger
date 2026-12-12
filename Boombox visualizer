@@ -1,11 +1,10 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local old = PlayerGui:FindFirstChild("SignRichText")
+local old = PlayerGui:FindFirstChild("SignGen")
 if old then old:Destroy() end
 
 local ZW = {
@@ -21,66 +20,55 @@ local function pickZW()
     return ZW[rng:NextInteger(1, #ZW)]
 end
 
-local function splitIntoTags(text, color, useBold, useItalic, useUnderline, useStrike, useZW)
+local function wrapIllegalTags(text)
     local pieces = {}
     for i = 1, #text do
         local ch = text:sub(i, i)
         if ch == " " or ch == "\n" then
             table.insert(pieces, ch)
         else
-            local inner = ch
-            if useBold then inner = "<b>" .. inner .. "</b>" end
-            if useItalic then inner = "<i>" .. inner .. "</i>" end
-            if useUnderline then inner = "<u>" .. inner .. "</u>" end
-            if useStrike then inner = "<s>" .. inner .. "</s>" end
-            if useZW then inner = inner .. pickZW() end
-            table.insert(pieces, '<font color="' .. color .. '">' .. inner .. '</font>')
+            table.insert(pieces, "<" .. pickZW() .. ">" .. ch .. "</" .. pickZW() .. ">")
         end
     end
     return table.concat(pieces)
 end
 
-local function findSignFromPart(part)
-    if not part then return nil end
-    local current = part
-    for _ = 1, 5 do
-        if not current then return nil end
-        if current:IsA("TextLabel") then return current end
-        local surface = current:FindFirstChildWhichIsA("SurfaceGui", true)
-        if surface then
-            local label = surface:FindFirstChildWhichIsA("TextLabel", true)
-            if label then return label end
+local function wrapFontTags(text, color)
+    local pieces = {}
+    for i = 1, #text do
+        local ch = text:sub(i, i)
+        if ch == " " or ch == "\n" then
+            table.insert(pieces, ch)
+        else
+            table.insert(pieces, '<font color="' .. color .. '">' .. ch .. '</font>' .. pickZW())
         end
-        local billboard = current:FindFirstChildWhichIsA("BillboardGui", true)
-        if billboard then
-            local label = billboard:FindFirstChildWhichIsA("TextLabel", true)
-            if label then return label end
-        end
-        current = current.Parent
     end
-    return nil
+    return table.concat(pieces)
 end
 
-local function findSignFromMouse()
-    local mouse = LocalPlayer:GetMouse()
-    local target = mouse.Target
-    if target then
-        local sign = findSignFromPart(target)
-        if sign then return sign end
-    end
-    return nil
+local function copyToClipboard(str)
+    local ok = pcall(function()
+        if setclipboard then
+            setclipboard(str)
+            return
+        end
+        if toclipboard then
+            toclipboard(str)
+        end
+    end)
+    return ok
 end
 
 local gui = Instance.new("ScreenGui")
-gui.Name = "SignRichText"
+gui.Name = "SignGen"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 999999
 gui.IgnoreGuiInset = true
 gui.Parent = PlayerGui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 380, 0, 520)
-main.Position = UDim2.new(0.5, -190, 0.5, -260)
+main.Size = UDim2.new(0, 260, 0, 400)
+main.Position = UDim2.new(0.5, -130, 0.5, -200)
 main.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
 main.BorderSizePixel = 0
 main.Active = true
@@ -91,31 +79,31 @@ stroke.Color = Color3.fromRGB(0, 124, 255)
 stroke.Thickness = 1
 
 local bar = Instance.new("Frame")
-bar.Size = UDim2.new(1, 0, 0, 28)
+bar.Size = UDim2.new(1, 0, 0, 30)
 bar.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
 bar.BorderSizePixel = 0
 bar.Parent = main
 Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 6)
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -40, 1, 0)
+title.Size = UDim2.new(1, -50, 1, 0)
 title.Position = UDim2.new(0, 10, 0, 0)
 title.BackgroundTransparency = 1
 title.Font = Enum.Font.Code
-title.Text = "SIGN RICH TEXT"
+title.Text = "SIGN GEN"
 title.TextColor3 = Color3.fromRGB(232, 232, 232)
 title.TextSize = 13
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = bar
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 24, 0, 20)
-closeBtn.Position = UDim2.new(1, -28, 0, 4)
+closeBtn.Size = UDim2.new(0, 40, 0, 24)
+closeBtn.Position = UDim2.new(1, -46, 0, 3)
 closeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
 closeBtn.Font = Enum.Font.Code
 closeBtn.Text = "X"
 closeBtn.TextColor3 = Color3.fromRGB(232, 232, 232)
-closeBtn.TextSize = 11
+closeBtn.TextSize = 12
 closeBtn.BorderSizePixel = 0
 closeBtn.Parent = bar
 Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 4)
@@ -141,8 +129,8 @@ UserInputService.InputEnded:Connect(function(i)
 end)
 
 local body = Instance.new("Frame")
-body.Size = UDim2.new(1, -16, 1, -40)
-body.Position = UDim2.new(0, 8, 0, 34)
+body.Size = UDim2.new(1, -16, 1, -44)
+body.Position = UDim2.new(0, 8, 0, 36)
 body.BackgroundTransparency = 1
 body.Parent = main
 
@@ -156,11 +144,11 @@ local function nextOrder() order = order + 1; return order end
 
 local function label(text, color)
     local l = Instance.new("TextLabel")
-    l.Size = UDim2.new(1, 0, 0, 18)
+    l.Size = UDim2.new(1, 0, 0, 16)
     l.BackgroundTransparency = 1
     l.Font = Enum.Font.Code
     l.Text = text
-    l.TextColor3 = color or Color3.fromRGB(232, 232, 232)
+    l.TextColor3 = color or Color3.fromRGB(200, 200, 200)
     l.TextSize = 11
     l.TextXAlignment = Enum.TextXAlignment.Left
     l.LayoutOrder = nextOrder()
@@ -168,9 +156,9 @@ local function label(text, color)
     return l
 end
 
-local function textBox(placeholder, default, height, multi)
+local function textBox(placeholder, default, height)
     local b = Instance.new("TextBox")
-    b.Size = UDim2.new(1, 0, 0, height or 26)
+    b.Size = UDim2.new(1, 0, 0, height or 30)
     b.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
     b.BorderSizePixel = 0
     b.Font = Enum.Font.Code
@@ -178,84 +166,24 @@ local function textBox(placeholder, default, height, multi)
     b.PlaceholderText = placeholder or ""
     b.PlaceholderColor3 = Color3.fromRGB(130, 130, 130)
     b.TextColor3 = Color3.fromRGB(232, 232, 232)
-    b.TextSize = 12
+    b.TextSize = 13
     b.ClearTextOnFocus = false
     b.TextXAlignment = Enum.TextXAlignment.Left
-    if multi then
-        b.MultiLine = true
-        b.TextWrapped = true
-        b.TextYAlignment = Enum.TextYAlignment.Top
-    end
     b.LayoutOrder = nextOrder()
     b.Parent = body
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
     return b
 end
 
-local function toggleRow(text, default, onChange)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, 0, 0, 24)
-    row.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
-    row.BorderSizePixel = 0
-    row.LayoutOrder = nextOrder()
-    row.Parent = body
-    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -50, 1, 0)
-    lbl.Position = UDim2.new(0, 10, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Font = Enum.Font.Code
-    lbl.Text = text
-    lbl.TextColor3 = Color3.fromRGB(232, 232, 232)
-    lbl.TextSize = 11
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = row
-
-    local track = Instance.new("Frame")
-    track.Size = UDim2.new(0, 32, 0, 16)
-    track.Position = UDim2.new(1, -42, 0.5, -8)
-    track.BackgroundColor3 = default and Color3.fromRGB(0, 190, 100) or Color3.fromRGB(90, 90, 90)
-    track.BorderSizePixel = 0
-    track.Parent = row
-    Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
-
-    local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 12, 0, 12)
-    knob.Position = default and UDim2.new(0, 18, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
-    knob.BackgroundColor3 = Color3.fromRGB(232, 232, 232)
-    knob.BorderSizePixel = 0
-    knob.Parent = track
-    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-
-    local hit = Instance.new("TextButton")
-    hit.Size = UDim2.new(1, 0, 1, 0)
-    hit.BackgroundTransparency = 1
-    hit.Text = ""
-    hit.Parent = row
-
-    local state = default
-    hit.MouseButton1Click:Connect(function()
-        state = not state
-        track.BackgroundColor3 = state and Color3.fromRGB(0, 190, 100) or Color3.fromRGB(90, 90, 90)
-        knob:TweenPosition(
-            state and UDim2.new(0, 18, 0.5, -6) or UDim2.new(0, 2, 0.5, -6),
-            Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.12, true
-        )
-        if onChange then onChange(state) end
-    end)
-    return function() return state end
-end
-
-local function button(text, color, onClick)
+local function button(text, bg, onClick)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, 0, 0, 28)
-    b.BackgroundColor3 = color or Color3.fromRGB(34, 34, 34)
+    b.Size = UDim2.new(1, 0, 0, 36)
+    b.BackgroundColor3 = bg or Color3.fromRGB(34, 34, 34)
     b.BorderSizePixel = 0
     b.Font = Enum.Font.Code
     b.Text = text
     b.TextColor3 = Color3.fromRGB(232, 232, 232)
-    b.TextSize = 12
+    b.TextSize = 13
     b.LayoutOrder = nextOrder()
     b.Parent = body
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
@@ -263,118 +191,74 @@ local function button(text, color, onClick)
     return b
 end
 
-label("TEXT", Color3.fromRGB(0, 124, 255))
-local textBoxInput = textBox("sign text...", "", 64, true)
+label("INPUT", Color3.fromRGB(0, 124, 255))
+local inputBox = textBox("text...", "", 60)
+inputBox.MultiLine = true
+inputBox.TextWrapped = true
 
-label("COLOR (hex)", Color3.fromRGB(0, 124, 255))
-local colorBox = textBox("#ffffff", "#ffffff", 26, false)
+label("MODE", Color3.fromRGB(0, 124, 255))
 
-label("STYLE", Color3.fromRGB(0, 124, 255))
-local boldState = false
-local italicState = false
-local underlineState = false
-local strikeState = false
-local zwState = true
+local illegalMode = false
 
-toggleRow("Bold", false, function(v) boldState = v end)
-toggleRow("Italic", false, function(v) italicState = v end)
-toggleRow("Underline", false, function(v) underlineState = v end)
-toggleRow("Strike", false, function(v) strikeState = v end)
-toggleRow("Insert ZW chars", true, function(v) zwState = v end)
+local modeBtn = button("MODE: FONT TAGS", Color3.fromRGB(0, 124, 255), function() end)
+modeBtn.MouseButton1Click:Connect(function()
+    illegalMode = not illegalMode
+    modeBtn.Text = illegalMode and "MODE: ILLEGAL TAGS" or "MODE: FONT TAGS"
+    modeBtn.BackgroundColor3 = illegalMode and Color3.fromRGB(180, 80, 200) or Color3.fromRGB(0, 124, 255)
+end)
 
-label("TARGET", Color3.fromRGB(0, 124, 255))
+label("OUTPUT", Color3.fromRGB(0, 124, 255))
+local outputBox = textBox("generated string...", "", 90)
+outputBox.MultiLine = true
+outputBox.TextWrapped = true
+outputBox.TextEditable = false
 
-local targetLabel = label("(click a sign to select)", Color3.fromRGB(130, 130, 130))
+local status = label("ready", Color3.fromRGB(130, 130, 130))
 
-local selectedSign = nil
-
-local preview = Instance.new("TextLabel")
-preview.Size = UDim2.new(1, 0, 0, 80)
-preview.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-preview.BorderSizePixel = 0
-preview.Font = Enum.Font.Code
-preview.Text = "preview"
-preview.TextColor3 = Color3.fromRGB(232, 232, 232)
-preview.TextSize = 14
-preview.RichText = true
-preview.TextWrapped = true
-preview.LayoutOrder = nextOrder()
-preview.Parent = body
-Instance.new("UICorner", preview).CornerRadius = UDim.new(0, 4)
-
-local function buildPayload()
-    local raw = textBoxInput.Text
-    if raw == "" then return nil end
-    local hex = colorBox.Text
-    if not hex:match("^#%x%x%x%x%x%x$") then hex = "#ffffff" end
-    return splitIntoTags(raw, hex, boldState, italicState, underlineState, strikeState, zwState)
+local function generate()
+    local raw = inputBox.Text
+    if raw == "" then
+        status.Text = "no input"
+        status.TextColor3 = Color3.fromRGB(200, 60, 60)
+        return nil
+    end
+    local result
+    if illegalMode then
+        result = wrapIllegalTags(raw)
+    else
+        result = wrapFontTags(raw, "#ffffff")
+    end
+    outputBox.Text = result
+    return result
 end
 
-button("Preview", Color3.fromRGB(34, 34, 34), function()
-    local payload = buildPayload()
-    if payload then
-        preview.Text = payload
-        preview.RichText = true
+button("GENERATE", Color3.fromRGB(0, 124, 255), function()
+    if generate() then
+        status.Text = "generated - tap COPY"
+        status.TextColor3 = Color3.fromRGB(0, 190, 100)
     end
 end)
 
-button("Select Sign Under Mouse", Color3.fromRGB(0, 124, 255), function()
-    local sign = findSignFromMouse()
-    if sign then
-        selectedSign = sign
-        targetLabel.Text = "selected: " .. sign:GetFullName()
-        targetLabel.TextColor3 = Color3.fromRGB(0, 190, 100)
+button("COPY", Color3.fromRGB(0, 190, 100), function()
+    local result = outputBox.Text
+    if result == "" then
+        result = generate()
+        if not result then return end
+    end
+    if copyToClipboard(result) then
+        status.Text = "copied to clipboard"
+        status.TextColor3 = Color3.fromRGB(0, 190, 100)
     else
-        targetLabel.Text = "no sign found under mouse"
-        targetLabel.TextColor3 = Color3.fromRGB(200, 60, 60)
+        status.Text = "copy failed - long-press output to select"
+        status.TextColor3 = Color3.fromRGB(200, 60, 60)
     end
 end)
 
-button("Apply To Selected Sign", Color3.fromRGB(0, 190, 100), function()
-    if not selectedSign then
-        targetLabel.Text = "select a sign first"
-        targetLabel.TextColor3 = Color3.fromRGB(200, 60, 60)
-        return
-    end
-    if not selectedSign:IsA("TextLabel") then
-        targetLabel.Text = "selected object is not a TextLabel"
-        targetLabel.TextColor3 = Color3.fromRGB(200, 60, 60)
-        return
-    end
-    local payload = buildPayload()
-    if not payload then return end
-    pcall(function()
-        selectedSign.RichText = true
-        selectedSign.Text = payload
-    end)
-    targetLabel.Text = "applied to " .. selectedSign:GetFullName()
-    targetLabel.TextColor3 = Color3.fromRGB(0, 190, 100)
-end)
-
-button("Apply To All Signs Named 'Sign'", Color3.fromRGB(0, 124, 255), function()
-    local payload = buildPayload()
-    if not payload then return end
-    local count = 0
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("TextLabel") and obj.Name:lower():find("sign", 1, true) then
-            pcall(function()
-                obj.RichText = true
-                obj.Text = payload
-            end)
-            count = count + 1
-        end
-    end
-    targetLabel.Text = "applied to " .. count .. " sign(s)"
-    targetLabel.TextColor3 = Color3.fromRGB(0, 190, 100)
-end)
-
-button("Set Text To Plain (Clear Tags)", Color3.fromRGB(200, 60, 60), function()
-    if not selectedSign then return end
-    local raw = textBoxInput.Text
-    pcall(function()
-        selectedSign.RichText = false
-        selectedSign.Text = raw
-    end)
+button("CLEAR", Color3.fromRGB(200, 60, 60), function()
+    inputBox.Text = ""
+    outputBox.Text = ""
+    status.Text = "cleared"
+    status.TextColor3 = Color3.fromRGB(130, 130, 130)
 end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
