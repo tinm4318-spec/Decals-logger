@@ -1,4 +1,4 @@
--- OpenViz —  by gong skid it and your mom explode 
+-- OpenViz by gong skid it and your mom gonna explode and your dick gonna shoot cum
 
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
@@ -123,8 +123,6 @@ local function fireBoombox(payload)
         end
     end
 end
-
-local voidTpEnabled = false
 
 local clonePos = Vector3.new()
 local cloneVel = Vector3.new()
@@ -738,9 +736,6 @@ NetlessTgl:OnChanged(function() netlessEnabled = NetlessTgl.Value end)
 
 Tabs.Visualizer:CreateSection("Controls")
 
-local VoidTpTgl = Tabs.Visualizer:CreateToggle("VoidTpTgl", {Title = "Void Tp", Default = false})
-VoidTpTgl:OnChanged(function() voidTpEnabled = VoidTpTgl.Value end)
-
 Tabs.Visualizer:CreateInput("TargetInput", {
     Title = "Target Player", Placeholder = "Username here...", Finished = false,
     Callback = function(text)
@@ -916,10 +911,10 @@ Tabs.Playlist:CreateButton{
     Title = "Rename Selected",
     Callback = function()
         local audio = playlist[selectedPlaylistIndex]
-        if not audio then return Library:Notify{ Title = "Playlist", Content = "Select an audio first.", Duration = 3 } end
+        if not audio then return end
 
         local newName = renameText:gsub("^%s+", ""):gsub("%s+$", "")
-        if newName == "" then return Library:Notify{ Title = "Playlist", Content = "Enter a name in the textbox first.", Duration = 3 } end
+        if newName == "" then return end
 
         audio.Name = newName
         savePlaylist()
@@ -928,16 +923,14 @@ Tabs.Playlist:CreateButton{
             PlaylistDropdown:SetValues(getPlaylistNames())
             PlaylistDropdown:SetValue(newName)
         end)
-        Library:Notify{ Title = "Playlist", Content = "Renamed to: " .. newName, Duration = 3 }
     end
 }
 
 Tabs.Playlist:CreateButton{
     Title = "Delete Selected",
     Callback = function()
-        if not playlist[selectedPlaylistIndex] then return Library:Notify{ Title = "Playlist", Content = "Select an audio first.", Duration = 3 } end
+        if not playlist[selectedPlaylistIndex] then return end
 
-        local deletedName = playlist[selectedPlaylistIndex].Name
         table.remove(playlist, selectedPlaylistIndex)
 
         if #playlist == 0 then
@@ -953,7 +946,6 @@ Tabs.Playlist:CreateButton{
             PlaylistDropdown:SetValues(getPlaylistNames())
             PlaylistDropdown:SetValue(playlist[selectedPlaylistIndex].Name)
         end)
-        Library:Notify{ Title = "Playlist", Content = "Deleted: " .. deletedName, Duration = 3 }
     end
 }
 
@@ -961,7 +953,7 @@ Tabs.Playlist:CreateButton{
     Title = "Massplay Selected",
     Callback = function()
         local audio = playlist[selectedPlaylistIndex]
-        if not audio then return Library:Notify{ Title = "Playlist", Content = "Select an audio first.", Duration = 3 } end
+        if not audio then return end
 
         local char = player.Character
         if not char then return end
@@ -976,7 +968,6 @@ Tabs.Playlist:CreateButton{
         end
         task.wait(0.2)
         fireBoombox(idStr)
-        Library:Notify{ Title = "Playlist", Content = "Playing ID: " .. idStr, Duration = 3 }
     end
 }
 
@@ -996,11 +987,11 @@ Tabs.Playlist:CreateInput("PlaylistAudioIDInput", {
 Tabs.Playlist:CreateButton{
     Title = "+ Add Audio",
     Callback = function()
-        if newAudioID == "" then return Library:Notify{ Title = "Playlist", Content = "Enter an audio ID first.", Duration = 3 } end
+        if newAudioID == "" then return end
 
         for _, audio in ipairs(playlist) do
             if audio.ID == newAudioID then
-                return Library:Notify{ Title = "Playlist", Content = "That audio is already in the playlist.", Duration = 3 }
+                return
             end
         end
 
@@ -1016,7 +1007,6 @@ Tabs.Playlist:CreateButton{
             PlaylistDropdown:SetValue(audio.Name)
         end)
 
-        Library:Notify{ Title = "Playlist", Content = "Added: " .. name, Duration = 3 }
         newAudioID = ""
     end
 }
@@ -1024,32 +1014,6 @@ Tabs.Playlist:CreateButton{
 Tabs.Visualizer:CreateButton{
     Title = "Visualize Boombox", Callback = function()
         local oldPos = nil
-        if voidTpEnabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-            local hrp = player.Character.HumanoidRootPart
-            oldPos = hrp.CFrame
-            hrp.CFrame = oldPos + Vector3.new(0, 5000, 0)
-      local grav = workspace.Gravity
-      workspace.Gravity=0
-            task.wait(0.2)
-
-            local backpack = player:FindFirstChild("Backpack")
-            local hum = player.Character:FindFirstChild("Humanoid")
-
-            if backpack and hum then
-                local timeout = tick() + 1
-                repeat
-                    for _, tool in ipairs(backpack:GetChildren()) do
-                        if isBoombox(tool) then hum:EquipTool(tool) end
-                    end
-                    task.wait(0.05)
-                    for _, tool in ipairs(player.Character:GetChildren()) do
-                        if isBoombox(tool) then tool.Parent = backpack end
-                    end
-                    task.wait(0.05)
-                until (player.Character:FindFirstChildWhichIsA("Tool") == nil) or tick() > timeout
-        workspace.Gravity = grav
-            end
-        end
 
         stopVisualizer()
         orbiting = true
@@ -1067,10 +1031,13 @@ Tabs.Visualizer:CreateButton{
             player.Character.Humanoid.JumpPower = 0
             clonePos = player.Character.HumanoidRootPart.Position
                     + player.Character.HumanoidRootPart.CFrame.LookVector * -3
+            clonePos = Vector3.new(clonePos.X, clonePos.Y, clonePos.Z)
+            cloneVel = Vector3.zero
             cloneLook = player.Character.HumanoidRootPart.CFrame.LookVector
             activeEmote = nil
             timeIdle = 0
             wheelRollAngle = 0
+            cloneOnGround = false
             workspace.CurrentCamera.CameraSubject = camPart
         else
             if player.Character and player.Character:FindFirstChild("Humanoid") then
@@ -1101,11 +1068,6 @@ Tabs.Visualizer:CreateButton{
                 trackTool(tool)
             end
         end
-
-        if oldPos and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
-            task.wait(0.3)
-            player.Character.HumanoidRootPart.CFrame = oldPos
-        end
     end
 }
 
@@ -1124,7 +1086,6 @@ player.CharacterAdded:Connect(function(char)
     stopVisualizer()
 end)
 
--- Mobile jump for R6 clone
 local function attachJumpListener()
     local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
     if not hum then return end
@@ -1160,7 +1121,6 @@ end)
 RunService.Heartbeat:Connect(function(dt)
     if not orbiting or not player.Character then return end
 
-    -- only boombox checked; other tools no longer stop visualizer
     local anyBoombox = false
     for tool, _ in pairs(tracked) do
         if tool.Parent and tool.Parent == player.Character then
@@ -1220,19 +1180,49 @@ RunService.Heartbeat:Connect(function(dt)
             wheelRollAngle = wheelRollAngle - (forwardSpeed * dt / math.max(0.5, currentSize))
          end
 
+        -- raycast down from clonePos, snap clone to ground when near
         cloneOnGround = false
         local verticalOffset = activePreset.wheelClone and math.max(1, currentSize) or 4
-        local ray = workspace:Raycast(clonePos + Vector3.new(0,3,0), Vector3.new(0,-10,0), sharedRayParams)
+        local ray = workspace:Raycast(clonePos + Vector3.new(0,3,0), Vector3.new(0,-50,0), sharedRayParams)
         if ray then
             local targetY = ray.Position.Y + verticalOffset
-            if cloneVel.Y <= 0.1 and clonePos.Y <= targetY+1 then
-                 clonePos = Vector3.new(clonePos.X, targetY, clonePos.Z)
+            -- land if falling and we've reached or gone below the ground plane
+            if cloneVel.Y <= 0 and clonePos.Y <= targetY + 2 then
+                clonePos = Vector3.new(clonePos.X, targetY, clonePos.Z)
                 cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
                 cloneOnGround = true
             end
         end
 
+        -- if falling far from ground, hard clamp to nearest ground
+        if not cloneOnGround and clonePos.Y < -50 then
+            local groundRay = workspace:Raycast(
+                Vector3.new(clonePos.X, 200, clonePos.Z),
+                Vector3.new(0,-500,0),
+                sharedRayParams)
+            if groundRay then
+                clonePos = Vector3.new(clonePos.X, groundRay.Position.Y + verticalOffset, clonePos.Z)
+                cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
+                cloneOnGround = true
+            end
+        end
+
+        -- when on ground, hard clamp Y velocity to zero and force exact Y
+        if cloneOnGround then
+            cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
+        end
+
         clonePos += cloneVel * dt
+
+        -- absolute safety: never let clone go above 500 or below -500
+        if clonePos.Y > 500 then
+            clonePos = Vector3.new(clonePos.X, 500, clonePos.Z)
+            cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
+        elseif clonePos.Y < -500 then
+            clonePos = Vector3.new(clonePos.X, 0, clonePos.Z)
+            cloneVel = Vector3.new(cloneVel.X, 0, cloneVel.Z)
+        end
+
         camPart.CFrame = CFrame.new(clonePos + Vector3.new(0, 3, 0))
 
         isMoving = Vector3.new(cloneVel.X, 0, cloneVel.Z).Magnitude > 2
@@ -1399,17 +1389,6 @@ RunService.Heartbeat:Connect(function(dt)
                 end
             end
         end
-    end
-end)
-
-pcall(function()
-    local currentPlaceId = game.PlaceId
-    local gameName = MarketplaceService:GetProductInfo(currentPlaceId).Name or "This Game"
-
-    if gameConfigs[currentPlaceId] then
-        Library:Notify{ Title = "OpenViz", Content = "Game: " .. gameName .. " is supported!", Duration = 5 }
-    else
-        Library:Notify{ Title = "OpenViz", Content = "Game: " .. gameName .. " isnt supported but may work!", Duration = 5 }
     end
 end)
 
