@@ -1,4 +1,5 @@
--- my scriot ez hahahahah poop gongy eat my fart
+
+-- ROTool
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 
@@ -7,14 +8,22 @@ local backpack = player:WaitForChild("Backpack")
 local mouse = player:GetMouse()
 
 local gui = script:FindFirstAncestorWhichIsA("ScreenGui")
+
+if not gui then
+    warn("ROTOOL: ScreenGui not found")
+    return
+end
+
 gui.Enabled = false
 gui.ResetOnSpawn = false
 
 local function create(class, props, parent)
     local obj = Instance.new(class)
+
     for property, value in pairs(props) do
         obj[property] = value
     end
+
     obj.Parent = parent
     return obj
 end
@@ -132,8 +141,9 @@ for i, axis in ipairs(axes) do
     }, textbox)
 end
 
-local axisframe = gui.Frame.XYZ
+local axisframe = xyz
 
+-- Window dragging
 local dragging = false
 local dragStart
 local startPosition
@@ -141,6 +151,7 @@ local startPosition
 title.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
+
         dragging = true
         dragStart = input.Position
         startPosition = frame.Position
@@ -152,6 +163,7 @@ UIS.InputChanged:Connect(function(input)
         input.UserInputType == Enum.UserInputType.MouseMovement
         or input.UserInputType == Enum.UserInputType.Touch
     ) then
+
         local delta = input.Position - dragStart
 
         frame.Position = UDim2.new(
@@ -166,10 +178,12 @@ end)
 UIS.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
+
         dragging = false
     end
 end)
 
+-- Tool
 local tool = Instance.new("Tool")
 tool.Name = "Rotation Tool"
 tool.RequiresHandle = false
@@ -182,6 +196,11 @@ local handlePart = nil
 local dragStartCFrame = nil
 
 local arcHandles = Instance.new("ArcHandles")
+arcHandles.Axes = Axes.new(
+    Enum.Axis.X,
+    Enum.Axis.Y,
+    Enum.Axis.Z
+)
 arcHandles.Parent = player:WaitForChild("PlayerGui")
 
 local selectionBox = Instance.new("SelectionBox")
@@ -191,11 +210,16 @@ selectionBox.Color3 = Color3.fromRGB(255, 255, 255)
 selectionBox.Parent = workspace
 
 local function clearSelection()
-    if ghostPart then ghostPart:Destroy() end
-    if handlePart then handlePart:Destroy() end
+    if ghostPart then
+        ghostPart:Destroy()
+        ghostPart = nil
+    end
 
-    ghostPart = nil
-    handlePart = nil
+    if handlePart then
+        handlePart:Destroy()
+        handlePart = nil
+    end
+
     selectionBox.Adornee = nil
     arcHandles.Adornee = nil
     selectedPart = nil
@@ -212,7 +236,9 @@ tool.Unequipped:Connect(function()
 end)
 
 mouse.Button1Down:Connect(function()
-    if not gui.Enabled then return end
+    if not gui.Enabled then
+        return
+    end
 
     local bricks = workspace:FindFirstChild("Bricks")
     local hitPart = mouse.Target
@@ -256,14 +282,18 @@ mouse.Button1Down:Connect(function()
 end)
 
 arcHandles.MouseButton1Down:Connect(function(axis)
-    if not handlePart then return end
+    if not handlePart then
+        return
+    end
 
     dragStartCFrame = handlePart.CFrame
     arcHandles.Axes = Axes.new(axis)
 end)
 
 arcHandles.MouseDrag:Connect(function(axis, relativeAngle)
-    if not ghostPart or not dragStartCFrame then return end
+    if not ghostPart or not handlePart or not dragStartCFrame then
+        return
+    end
 
     local snapped = math.rad(
         math.round(math.deg(relativeAngle) / snapAngle) * snapAngle
@@ -296,6 +326,8 @@ arcHandles.MouseButton1Up:Connect(function()
         selectedPart.CFrame = ghostPart.CFrame
     end
 
+    dragStartCFrame = nil
+
     arcHandles.Axes = Axes.new(
         Enum.Axis.X,
         Enum.Axis.Y,
@@ -304,7 +336,9 @@ arcHandles.MouseButton1Up:Connect(function()
 end)
 
 local function applyTextBoxRotation()
-    if not ghostPart or not selectedPart then return end
+    if not ghostPart or not selectedPart or not handlePart then
+        return
+    end
 
     local rx = math.rad(tonumber(axisframe.X.TextBox.Text) or 0)
     local ry = math.rad(tonumber(axisframe.Y.TextBox.Text) or 0)
@@ -339,9 +373,3 @@ for _, axisname in ipairs({"X", "Y", "Z"}) do
         applyTextBoxRotation()
     end)
 end
-
-arcHandles.Axes = Axes.new(
-    Enum.Axis.X,
-    Enum.Axis.Y,
-    Enum.Axis.Z
-)
