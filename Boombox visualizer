@@ -1,375 +1,289 @@
-
--- ROTool
 local Players = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
-local player = Players.LocalPlayer
-local backpack = player:WaitForChild("Backpack")
-local mouse = player:GetMouse()
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local gui = script:FindFirstAncestorWhichIsA("ScreenGui")
+local old = PlayerGui:FindFirstChild("ArkenClonerUI")
+if old then old:Destroy() end
 
-if not gui then
-    warn("ROTOOL: ScreenGui not found")
-    return
+local function getCloner()
+    local bp = LocalPlayer:FindFirstChild("Backpack")
+    if bp then
+        local t = bp:FindFirstChild("Gear Cloner")
+        if t then return t end
+    end
+    local char = LocalPlayer.Character
+    if char then
+        local t = char:FindFirstChild("Gear Cloner")
+        if t then return t end
+    end
+    return nil
 end
 
-gui.Enabled = false
-gui.ResetOnSpawn = false
-
-local function create(class, props, parent)
-    local obj = Instance.new(class)
-
-    for property, value in pairs(props) do
-        obj[property] = value
-    end
-
-    obj.Parent = parent
-    return obj
-end
-
-local frame = create("Frame", {
-    Name = "Frame",
-    Size = UDim2.fromOffset(320, 260),
-    Position = UDim2.new(0.5, -160, 0.5, -130),
-    BackgroundColor3 = Color3.fromRGB(20, 24, 25),
-    BorderSizePixel = 0
-}, gui)
-
-create("UICorner", {
-    CornerRadius = UDim.new(0, 12)
-}, frame)
-
-create("UIStroke", {
-    Color = Color3.fromRGB(65, 190, 120),
-    Thickness = 1.5
-}, frame)
-
-local title = create("TextLabel", {
-    Name = "Title",
-    Size = UDim2.new(1, -55, 0, 45),
-    Position = UDim2.fromOffset(15, 5),
-    BackgroundTransparency = 1,
-    Text = "ROTOOL",
-    TextColor3 = Color3.fromRGB(90, 230, 145),
-    TextSize = 23,
-    Font = Enum.Font.GothamBold,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, frame)
-
-create("TextLabel", {
-    Name = "Subtitle",
-    Size = UDim2.new(1, -30, 0, 20),
-    Position = UDim2.fromOffset(15, 43),
-    BackgroundTransparency = 1,
-    Text = "BY SLIME | ROTATION TOOL",
-    TextColor3 = Color3.fromRGB(145, 155, 150),
-    TextSize = 10,
-    Font = Enum.Font.GothamMedium,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, frame)
-
-local close = create("TextButton", {
-    Name = "Close",
-    Size = UDim2.fromOffset(30, 30),
-    Position = UDim2.new(1, -40, 0, 10),
-    BackgroundColor3 = Color3.fromRGB(45, 55, 50),
-    Text = "X",
-    TextColor3 = Color3.new(1, 1, 1),
-    TextSize = 14,
-    Font = Enum.Font.GothamBold
-}, frame)
-
-create("UICorner", {
-    CornerRadius = UDim.new(0, 7)
-}, close)
-
-close.MouseButton1Click:Connect(function()
-    gui.Enabled = false
-end)
-
-local xyz = create("Frame", {
-    Name = "XYZ",
-    Size = UDim2.new(1, -30, 0, 150),
-    Position = UDim2.fromOffset(15, 85),
-    BackgroundTransparency = 1
-}, frame)
-
-local axes = {
-    {Name = "X", Color = Color3.fromRGB(255, 100, 100)},
-    {Name = "Y", Color = Color3.fromRGB(100, 220, 130)},
-    {Name = "Z", Color = Color3.fromRGB(100, 160, 255)}
-}
-
-for i, axis in ipairs(axes) do
-    local row = create("Frame", {
-        Name = axis.Name,
-        Size = UDim2.new(1, 0, 0, 38),
-        Position = UDim2.fromOffset(0, (i - 1) * 45),
-        BackgroundTransparency = 1
-    }, xyz)
-
-    create("TextLabel", {
-        Size = UDim2.fromOffset(35, 38),
-        BackgroundTransparency = 1,
-        Text = axis.Name,
-        TextColor3 = axis.Color,
-        TextSize = 17,
-        Font = Enum.Font.GothamBold
-    }, row)
-
-    local textbox = create("TextBox", {
-        Name = "TextBox",
-        Size = UDim2.new(1, -45, 1, 0),
-        Position = UDim2.fromOffset(45, 0),
-        BackgroundColor3 = Color3.fromRGB(35, 42, 40),
-        Text = "0",
-        PlaceholderText = "Degrees",
-        TextColor3 = Color3.fromRGB(240, 245, 240),
-        TextSize = 15,
-        Font = Enum.Font.GothamMedium,
-        ClearTextOnFocus = false
-    }, row)
-
-    create("UICorner", {
-        CornerRadius = UDim.new(0, 7)
-    }, textbox)
-
-    create("UIStroke", {
-        Color = Color3.fromRGB(65, 80, 70),
-        Thickness = 1
-    }, textbox)
-end
-
-local axisframe = xyz
-
--- Window dragging
-local dragging = false
-local dragStart
-local startPosition
-
-title.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
-
-        dragging = true
-        dragStart = input.Position
-        startPosition = frame.Position
-    end
-end)
-
-UIS.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
-    ) then
-
-        local delta = input.Position - dragStart
-
-        frame.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
-        )
-    end
-end)
-
-UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
-
-        dragging = false
-    end
-end)
-
--- Tool
-local tool = Instance.new("Tool")
-tool.Name = "Rotation Tool"
-tool.RequiresHandle = false
-tool.Parent = backpack
-
-local snapAngle = 15
-local selectedPart = nil
-local ghostPart = nil
-local handlePart = nil
-local dragStartCFrame = nil
-
-local arcHandles = Instance.new("ArcHandles")
-arcHandles.Axes = Axes.new(
-    Enum.Axis.X,
-    Enum.Axis.Y,
-    Enum.Axis.Z
-)
-arcHandles.Parent = player:WaitForChild("PlayerGui")
-
-local selectionBox = Instance.new("SelectionBox")
-selectionBox.LineThickness = 0.05
-selectionBox.SurfaceTransparency = 1
-selectionBox.Color3 = Color3.fromRGB(255, 255, 255)
-selectionBox.Parent = workspace
-
-local function clearSelection()
-    if ghostPart then
-        ghostPart:Destroy()
-        ghostPart = nil
-    end
-
-    if handlePart then
-        handlePart:Destroy()
-        handlePart = nil
-    end
-
-    selectionBox.Adornee = nil
-    arcHandles.Adornee = nil
-    selectedPart = nil
-    dragStartCFrame = nil
-end
-
-tool.Equipped:Connect(function()
-    gui.Enabled = true
-end)
-
-tool.Unequipped:Connect(function()
-    gui.Enabled = false
-    clearSelection()
-end)
-
-mouse.Button1Down:Connect(function()
-    if not gui.Enabled then
-        return
-    end
-
-    local bricks = workspace:FindFirstChild("Bricks")
-    local hitPart = mouse.Target
-
-    if hitPart
-        and hitPart:IsA("BasePart")
-        and bricks
-        and hitPart:IsDescendantOf(bricks)
-        and selectedPart ~= hitPart then
-
-        clearSelection()
-        selectedPart = hitPart
-
-        ghostPart = selectedPart:Clone()
-        ghostPart.Size = ghostPart.Size + Vector3.new(0.01, 0.01, 0.01)
-        ghostPart.Transparency = 0.5
-        ghostPart.Anchored = true
-        ghostPart.CanCollide = false
-        ghostPart.CanTouch = false
-        ghostPart.CanQuery = false
-        ghostPart.Parent = workspace
-
-        handlePart = selectedPart:Clone()
-        handlePart.Size = selectedPart.Size + Vector3.new(0.01, 0.01, 0.01)
-        handlePart.Transparency = 1
-        handlePart.Anchored = true
-        handlePart.CanCollide = false
-        handlePart.CanTouch = false
-        handlePart.CanQuery = false
-        handlePart.Parent = workspace
-
-        selectionBox.Adornee = ghostPart
-        arcHandles.Adornee = handlePart
-
-        local rx, ry, rz = selectedPart.CFrame:ToEulerAnglesXYZ()
-
-        axisframe.X.TextBox.Text = tostring(math.round(math.deg(rx)))
-        axisframe.Y.TextBox.Text = tostring(math.round(math.deg(ry)))
-        axisframe.Z.TextBox.Text = tostring(math.round(math.deg(rz)))
-    end
-end)
-
-arcHandles.MouseButton1Down:Connect(function(axis)
-    if not handlePart then
-        return
-    end
-
-    dragStartCFrame = handlePart.CFrame
-    arcHandles.Axes = Axes.new(axis)
-end)
-
-arcHandles.MouseDrag:Connect(function(axis, relativeAngle)
-    if not ghostPart or not handlePart or not dragStartCFrame then
-        return
-    end
-
-    local snapped = math.rad(
-        math.round(math.deg(relativeAngle) / snapAngle) * snapAngle
-    )
-
-    local rx, ry, rz = 0, 0, 0
-
-    if axis == Enum.Axis.X then
-        rx = snapped
-    elseif axis == Enum.Axis.Y then
-        ry = snapped
-    elseif axis == Enum.Axis.Z then
-        rz = snapped
-    end
-
-    local newCFrame = dragStartCFrame * CFrame.Angles(rx, ry, rz)
-
-    ghostPart.CFrame = newCFrame
-    handlePart.CFrame = newCFrame
-
-    local rx2, ry2, rz2 = newCFrame:ToEulerAnglesXYZ()
-
-    axisframe.X.TextBox.Text = tostring(math.round(math.deg(rx2)))
-    axisframe.Y.TextBox.Text = tostring(math.round(math.deg(ry2)))
-    axisframe.Z.TextBox.Text = tostring(math.round(math.deg(rz2)))
-end)
-
-arcHandles.MouseButton1Up:Connect(function()
-    if selectedPart and ghostPart then
-        selectedPart.CFrame = ghostPart.CFrame
-    end
-
-    dragStartCFrame = nil
-
-    arcHandles.Axes = Axes.new(
-        Enum.Axis.X,
-        Enum.Axis.Y,
-        Enum.Axis.Z
-    )
-end)
-
-local function applyTextBoxRotation()
-    if not ghostPart or not selectedPart or not handlePart then
-        return
-    end
-
-    local rx = math.rad(tonumber(axisframe.X.TextBox.Text) or 0)
-    local ry = math.rad(tonumber(axisframe.Y.TextBox.Text) or 0)
-    local rz = math.rad(tonumber(axisframe.Z.TextBox.Text) or 0)
-
-    local newCFrame =
-        CFrame.new(selectedPart.Position)
-        * CFrame.Angles(rx, ry, rz)
-
-    ghostPart.CFrame = newCFrame
-    handlePart.CFrame = newCFrame
-    selectedPart.CFrame = newCFrame
-
-    local frx, fry, frz = newCFrame:ToEulerAnglesXYZ()
-
-    axisframe.X.TextBox.Text = tostring(math.round(math.deg(frx)))
-    axisframe.Y.TextBox.Text = tostring(math.round(math.deg(fry)))
-    axisframe.Z.TextBox.Text = tostring(math.round(math.deg(frz)))
-end
-
-for _, axisname in ipairs({"X", "Y", "Z"}) do
-    axisframe[axisname].TextBox.FocusLost:Connect(function()
-        local textbox = axisframe[axisname].TextBox
-        local num = tonumber(textbox.Text)
-
-        if num then
-            textbox.Text = tostring(math.round(num) % 360)
-        else
-            textbox.Text = "0"
+local function findAnyArken()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            local bp = p:FindFirstChild("Backpack")
+            if bp then
+                local t = bp:FindFirstChild("The Arkenstone")
+                if t then return p, t end
+            end
+            local char = p.Character
+            if char then
+                local t = char:FindFirstChild("The Arkenstone")
+                if t then return p, t end
+            end
         end
-
-        applyTextBoxRotation()
-    end)
+    end
+    return nil, nil
 end
+
+local function findArkenFromPlayer(name)
+    if name == "" then return findAnyArken() end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            if p.Name:lower():find(name:lower(), 1, true)
+            or p.DisplayName:lower():find(name:lower(), 1, true) then
+                local bp = p:FindFirstChild("Backpack")
+                if bp then
+                    local t = bp:FindFirstChild("The Arkenstone")
+                    if t then return p, t end
+                end
+                local char = p.Character
+                if char then
+                    local t = char:FindFirstChild("The Arkenstone")
+                    if t then return p, t end
+                end
+            end
+        end
+    end
+    return nil, nil
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "ArkenClonerUI"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 999999
+gui.IgnoreGuiInset = true
+gui.Parent = PlayerGui
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 280, 0, 240)
+main.Position = UDim2.new(0.5, -140, 0.5, -120)
+main.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
+main.BorderSizePixel = 0
+main.Active = true
+main.Parent = gui
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 6)
+local stroke = Instance.new("UIStroke", main)
+stroke.Color = Color3.fromRGB(0, 124, 255)
+stroke.Thickness = 1
+
+local bar = Instance.new("Frame")
+bar.Size = UDim2.new(1, 0, 0, 30)
+bar.BackgroundColor3 = Color3.fromRGB(26, 26, 26)
+bar.BorderSizePixel = 0
+bar.Parent = main
+Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 6)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -50, 1, 0)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.Code
+title.Text = "ARKEN CLONER"
+title.TextColor3 = Color3.fromRGB(232, 232, 232)
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = bar
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 40, 0, 24)
+closeBtn.Position = UDim2.new(1, -46, 0, 3)
+closeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+closeBtn.Font = Enum.Font.Code
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(232, 232, 232)
+closeBtn.TextSize = 12
+closeBtn.BorderSizePixel = 0
+closeBtn.Parent = bar
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 4)
+closeBtn.MouseButton1Click:Connect(function() gui.Enabled = false end)
+
+local drag, ds, sp
+bar.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1
+    or i.UserInputType == Enum.UserInputType.Touch then
+        drag, ds, sp = true, i.Position, main.Position
+    end
+end)
+UserInputService.InputChanged:Connect(function(i)
+    if drag and (i.UserInputType == Enum.UserInputType.MouseMovement
+    or i.UserInputType == Enum.UserInputType.Touch) then
+        local d = i.Position - ds
+        main.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1
+    or i.UserInputType == Enum.UserInputType.Touch then drag = false end
+end)
+
+local body = Instance.new("Frame")
+body.Size = UDim2.new(1, -16, 1, -44)
+body.Position = UDim2.new(0, 8, 0, 36)
+body.BackgroundTransparency = 1
+body.Parent = main
+
+local layout = Instance.new("UIListLayout")
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Padding = UDim.new(0, 6)
+layout.Parent = body
+
+local order = 0
+local function nextOrder() order = order + 1; return order end
+
+local function label(text, color)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, 0, 0, 18)
+    l.BackgroundTransparency = 1
+    l.Font = Enum.Font.Code
+    l.Text = text
+    l.TextColor3 = color or Color3.fromRGB(200, 200, 200)
+    l.TextSize = 11
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.LayoutOrder = nextOrder()
+    l.Parent = body
+    return l
+end
+
+local function button(text, bg, onClick)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 34)
+    b.BackgroundColor3 = bg or Color3.fromRGB(34, 34, 34)
+    b.BorderSizePixel = 0
+    b.Font = Enum.Font.Code
+    b.Text = text
+    b.TextColor3 = Color3.fromRGB(232, 232, 232)
+    b.TextSize = 12
+    b.LayoutOrder = nextOrder()
+    b.Parent = body
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+    b.MouseButton1Click:Connect(onClick)
+    return b
+end
+
+label("TARGET (empty = any)", Color3.fromRGB(0, 124, 255))
+
+local targetBox = Instance.new("TextBox")
+targetBox.Size = UDim2.new(1, 0, 0, 28)
+targetBox.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
+targetBox.BorderSizePixel = 0
+targetBox.Font = Enum.Font.Code
+targetBox.Text = ""
+targetBox.PlaceholderText = "player name..."
+targetBox.PlaceholderColor3 = Color3.fromRGB(130, 130, 130)
+targetBox.TextColor3 = Color3.fromRGB(232, 232, 232)
+targetBox.TextSize = 12
+targetBox.ClearTextOnFocus = false
+targetBox.LayoutOrder = nextOrder()
+targetBox.Parent = body
+Instance.new("UICorner", targetBox).CornerRadius = UDim.new(0, 4)
+
+local status = label("ready", Color3.fromRGB(130, 130, 130))
+
+local function setStatus(text, color)
+    status.Text = text
+    status.TextColor3 = color or Color3.fromRGB(130, 130, 130)
+end
+
+local function doClone()
+    local cloner = getCloner()
+    if not cloner then
+        setStatus("no Gear Cloner", Color3.fromRGB(200, 60, 60))
+        return
+    end
+
+    local remote = cloner:FindFirstChild("GearRequest")
+    if not remote then
+        setStatus("GearRequest remote missing", Color3.fromRGB(200, 60, 60))
+        return
+    end
+
+    local holder, enli = findArkenFromPlayer(targetBox.Text)
+    if not enli then
+        setStatus("no Arkenstone in server", Color3.fromRGB(200, 60, 60))
+        return
+    end
+
+    setStatus("found: " .. holder.Name, Color3.fromRGB(0, 190, 100))
+
+    local char = LocalPlayer.Character
+    if not char then
+        setStatus("no character", Color3.fromRGB(200, 60, 60))
+        return
+    end
+
+    if cloner.Parent ~= char then
+        cloner.Parent = char
+    end
+    task.wait(0.1)
+
+    local ok, err = pcall(function()
+        remote:FireServer(enli)
+    end)
+    if not ok then
+        setStatus("fire failed: " .. tostring(err), Color3.fromRGB(200, 60, 60))
+        return
+    end
+
+    setStatus("waiting for clone...", Color3.fromRGB(0, 124, 255))
+
+    local timeout = tick() + 5
+    while tick() < timeout do
+        local wsTool = Workspace:FindFirstChild("The Arkenstone")
+        if wsTool then
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum then
+                pcall(function() hum:EquipTool(wsTool) end)
+            end
+            local cloneGui = PlayerGui:FindFirstChild("GearCloneGUI")
+            if cloneGui then
+                pcall(function() cloneGui:Destroy() end)
+            end
+            setStatus("cloned", Color3.fromRGB(0, 190, 100))
+            return
+        end
+        task.wait(0.1)
+    end
+
+    setStatus("timeout - no clone", Color3.fromRGB(200, 60, 60))
+end
+
+button("CLONE ARKENSTONE", Color3.fromRGB(0, 190, 100), doClone)
+
+button("LIST HOLDERS", Color3.fromRGB(0, 124, 255), function()
+    local found = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer then
+            local bp = p:FindFirstChild("Backpack")
+            local char = p.Character
+            local has = (bp and bp:FindFirstChild("The Arkenstone")) or (char and char:FindFirstChild("The Arkenstone"))
+            if has then table.insert(found, p.Name) end
+        end
+    end
+    if #found > 0 then
+        setStatus("holders: " .. table.concat(found, ", "), Color3.fromRGB(0, 190, 100))
+    else
+        setStatus("none", Color3.fromRGB(200, 60, 60))
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        gui.Enabled = not gui.Enabled
+    end
+end)
