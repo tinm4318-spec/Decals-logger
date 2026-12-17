@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -62,6 +63,47 @@ local function findArkenFromPlayer(name)
     return nil, nil
 end
 
+local function findTemplateContainer()
+    local candidates = {
+        ReplicatedStorage:FindFirstChild("ItemTemplates"),
+        Workspace:FindFirstChild("ItemTemplates"),
+    }
+    local sys = ReplicatedStorage:FindFirstChild("System")
+    if sys then
+        table.insert(candidates, sys:FindFirstChild("ItemTemplates"))
+    end
+    for _, c in ipairs(candidates) do
+        if c then return c end
+    end
+    for _, d in ipairs(game:GetDescendants()) do
+        if d.Name == "ItemTemplates" then
+            return d
+        end
+    end
+    return nil
+end
+
+local function findItemTemplate(name)
+    local container = findTemplateContainer()
+    if not container then return nil end
+
+    local targetLower = name:lower()
+    local function matches(obj)
+        local n = obj.Name:lower()
+        return n == targetLower
+            or n:find("arken", 1, true)
+            or n:find("enlighten", 1, true)
+    end
+
+    for _, child in ipairs(container:GetChildren()) do
+        if matches(child) then return child end
+    end
+    for _, d in ipairs(container:GetDescendants()) do
+        if matches(d) then return d end
+    end
+    return nil
+end
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "ArkenClonerUI"
 gui.ResetOnSpawn = false
@@ -70,8 +112,8 @@ gui.IgnoreGuiInset = true
 gui.Parent = PlayerGui
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 280, 0, 240)
-main.Position = UDim2.new(0.5, -140, 0.5, -120)
+main.Size = UDim2.new(0, 280, 0, 280)
+main.Position = UDim2.new(0.5, -140, 0.5, -140)
 main.BackgroundColor3 = Color3.fromRGB(18, 18, 18)
 main.BorderSizePixel = 0
 main.Active = true
@@ -213,12 +255,19 @@ local function doClone()
     end
 
     local holder, enli = findArkenFromPlayer(targetBox.Text)
-    if not enli then
-        setStatus("no Arkenstone in server", Color3.fromRGB(200, 60, 60))
-        return
-    end
 
-    setStatus("found: " .. holder.Name, Color3.fromRGB(0, 190, 100))
+    if not enli then
+        local template = findItemTemplate("The Arkenstone") or findItemTemplate("Enlighten")
+        if template then
+            setStatus("no player has it - using ItemTemplates", Color3.fromRGB(255, 165, 0))
+            enli = template
+        else
+            setStatus("no Arkenstone or template", Color3.fromRGB(200, 60, 60))
+            return
+        end
+    else
+        setStatus("found: " .. holder.Name, Color3.fromRGB(0, 190, 100))
+    end
 
     local char = LocalPlayer.Character
     if not char then
@@ -277,8 +326,25 @@ button("LIST HOLDERS", Color3.fromRGB(0, 124, 255), function()
     if #found > 0 then
         setStatus("holders: " .. table.concat(found, ", "), Color3.fromRGB(0, 190, 100))
     else
-        setStatus("none", Color3.fromRGB(200, 60, 60))
+        setStatus("no holders - will use ItemTemplates", Color3.fromRGB(255, 165, 0))
     end
+end)
+
+button("SCAN TEMPLATES", Color3.fromRGB(255, 165, 0), function()
+    local container = findTemplateContainer()
+    if not container then
+        setStatus("ItemTemplates not found", Color3.fromRGB(200, 60, 60))
+        return
+    end
+
+    local out = { container:GetFullName() }
+    for _, d in ipairs(container:GetDescendants()) do
+        table.insert(out, "  " .. d.ClassName .. " | " .. d.Name)
+    end
+    local text = table.concat(out, "\n")
+    print(text)
+    pcall(function() setclipboard(text) end)
+    setStatus("scanned " .. #out .. " entries - see console", Color3.fromRGB(0, 190, 100))
 end)
 
 UserInputService.InputBegan:Connect(function(input, processed)
